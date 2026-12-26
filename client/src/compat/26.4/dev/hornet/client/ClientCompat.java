@@ -9,11 +9,10 @@ final class ClientCompat {
     private ClientCompat() {
     }
 
-    /** Returns whether this version has the status display. */
-    static boolean start() {
+    /** Puts the status display on the screen. */
+    static void start() {
         StatusDisplay.start();
         HudElementRegistry.attachElementAfter(VanillaHudElements.BOSS_BAR,
                 Identifier.fromNamespaceAndPath("hornet", "status"), StatusDisplay::draw);
-        return true;
     }
 }

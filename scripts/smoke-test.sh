@@ -2,7 +2,7 @@
 # Starts a throwaway server for one Minecraft version with the mod and its self-test (src/smoke) loaded.
 # The self-test has Hornet use every skill, plays through the friendship, then stops the server.
 #
-#   scripts/smoke-test.sh 1.21.11 [extra Gradle arguments]
+#   scripts/smoke-test.sh 26.4.1 [extra Gradle arguments]
 #
 # Running this accepts the Minecraft EULA (https://aka.ms/MinecraftEULA) for that throwaway server.
 set -euo pipefail

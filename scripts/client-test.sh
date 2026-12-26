@@ -6,7 +6,7 @@
 #
 #   scripts/client-test.sh 26.4.1 [extra Gradle arguments]
 #
-# Only for Minecraft 26.1 and later, the versions that have the display. The full log is
+# The full log is
 # client/build/client-test/output.txt. The one picture it takes, of the display alone against the sky, is
 # in client/build/client-test/screenshots.
 #

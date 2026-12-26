@@ -40,7 +40,6 @@ import net.minecraft.world.item.component.DyedItemColor;
  * versions; versions.json says which copy each version compiles. This copy starts at Minecraft 26.2.
  */
 final class Compat {
-    /** Spears exist from 1.21.11; before that she carries a sword. */
     static final Item NEEDLE = Items.IRON_SPEAR;
 
     static Identifier id(String namespace, String path) {

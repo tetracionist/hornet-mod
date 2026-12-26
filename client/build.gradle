@@ -2,34 +2,28 @@
 // single-player worlds, and the code that only a game client can run. It carries no model: a game gets
 // that from the resource pack, as on a server. The root build.gradle sets up what the two mods share.
 
-// The root build.gradle picks Loom's remapping plugin for the obfuscated Minecraft versions.
-def remapped = pluginManager.hasPlugin('net.fabricmc.fabric-loom-remap')
-
 base { archivesName = 'hornet-client' }
 
-// Client code differs between Minecraft versions as the server mod's does. Her status display exists for
-// 26.1 and later, in two shapes; before that the client mod only carries the server mod.
+// Client code differs between Minecraft versions as the server mod's does: what hands her status display to
+// the game changed in 26.4.
 def mc = providers.gradleProperty('mc').get()
-sourceSets.main.java.srcDir "src/compat/${mc.startsWith('1.') ? 'none' : mc.startsWith('26.4') ? '26.4' : '26.1'}"
-if (!mc.startsWith('1.')) sourceSets.main.java.srcDir 'src/compat/26'
+sourceSets.main.java.srcDir "src/compat/${mc.startsWith('26.4') ? '26.4' : '26.2'}"
 
-// The client test, for the versions that have the status display: scripts/client-test.sh starts a real
-// game with it. It is never part of a released jar.
-def tested = !mc.startsWith('1.')
-// The fortress test, likewise: scripts/fortress-test.sh. It reaches into the client's camera and screen, so it is
-// kept to the newest version and apart from the client test, which it can then not break on older ones.
+// The fortress test reaches into the client's camera and screen, so it is kept to the newest version and
+// apart from the client test, which it can then not break on older ones.
 def fortress = mc.startsWith('26.4')
-if (tested) {
-    sourceSets {
-        clientTest {
+
+// Two tests that start a real game: scripts/client-test.sh and scripts/fortress-test.sh. They are never part
+// of a released jar.
+sourceSets {
+    clientTest {
+        compileClasspath += main.output + main.compileClasspath
+        runtimeClasspath += main.output + main.runtimeClasspath
+    }
+    if (fortress) {
+        fortressTest {
             compileClasspath += main.output + main.compileClasspath
             runtimeClasspath += main.output + main.runtimeClasspath
-        }
-        if (fortress) {
-            fortressTest {
-                compileClasspath += main.output + main.compileClasspath
-                runtimeClasspath += main.output + main.runtimeClasspath
-            }
         }
     }
 }
@@ -38,35 +32,31 @@ loom {
     // No choice of Minecraft jar here: Loom's default is the whole game, client and server.
     mods {
         'hornet-client' { sourceSet sourceSets.main }
-        if (tested) {
-            // In a development run the server mod comes as classes, not as the nested jar.
-            'hornet' { sourceSet project(':').sourceSets.main }
-            'hornet-client-test' { sourceSet sourceSets.clientTest }
-            if (fortress) 'hornet-fortress-test' { sourceSet sourceSets.fortressTest }
-        }
+        // In a development run the server mod comes as classes, not as the nested jar.
+        'hornet' { sourceSet project(':').sourceSets.main }
+        'hornet-client-test' { sourceSet sourceSets.clientTest }
+        if (fortress) 'hornet-fortress-test' { sourceSet sourceSets.fortressTest }
     }
-    if (tested) {
-        runs {
-            clientTest {
+    runs {
+        clientTest {
+            client()
+            source sourceSets.clientTest
+            runDir 'build/client-test'
+            // Switches on Fabric's client game test runner, which runs the test and then closes the game.
+            property 'fabric.client.gametest', 'true'
+            // A machine without a graphics card has OpenGL in software but no Vulkan. Minecraft versions
+            // that do not know this option ignore it.
+            programArgs '--graphicsBackend', 'opengl', '--username', 'Tester'
+            vmArg '-Xmx2G'
+        }
+        if (fortress) {
+            fortressTest {
                 client()
-                source sourceSets.clientTest
-                runDir 'build/client-test'
-                // Switches on Fabric's client game test runner, which runs the test and then closes the game.
+                source sourceSets.fortressTest
+                runDir 'build/fortress-test/game'
                 property 'fabric.client.gametest', 'true'
-                // A machine without a graphics card has OpenGL in software but no Vulkan. Minecraft versions
-                // that do not know this option ignore it.
                 programArgs '--graphicsBackend', 'opengl', '--username', 'Tester'
                 vmArg '-Xmx2G'
-            }
-            if (fortress) {
-                fortressTest {
-                    client()
-                    source sourceSets.fortressTest
-                    runDir 'build/fortress-test/game'
-                    property 'fabric.client.gametest', 'true'
-                    programArgs '--graphicsBackend', 'opengl', '--username', 'Tester'
-                    vmArg '-Xmx2G'
-                }
             }
         }
     }
@@ -74,12 +64,12 @@ loom {
 
 dependencies {
     // Client code may use the server mod's classes...
-    implementation remapped ? project(path: ':', configuration: 'namedElements') : project(':')
+    implementation project(':')
     // ...and the released client jar carries the released server jar, which Fabric Loader then loads too.
     include project(':')
 }
 
 // The released jar goes next to the server mod's, in the root project's build/libs.
-tasks.named(remapped ? 'remapJar' : 'jar') {
+tasks.named('jar') {
     destinationDirectory = rootProject.layout.buildDirectory.dir('libs')
 }

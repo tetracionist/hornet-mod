@@ -358,7 +358,7 @@ public final class SmokeTest implements ModInitializer {
             foe = summonAt("minecraft:husk", hornet.mob.position().add(2, 0, 0));
             foe.setHealth(1);
         }, () -> {
-            // Not in the husk's very first tick: before 1.21.5 the game dates the credit by the victim's age.
+            // Not in the husk's very first tick.
             if (waited == 3 && foe.isAlive()) hornet.force(Skill.NEEDLE_SLASH);
             return !foe.isAlive() && !level.getEntitiesOfClass(ExperienceOrb.class, EVERYWHERE, orb -> true).isEmpty();
         });

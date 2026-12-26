@@ -7,7 +7,7 @@ Silksong skills.
 It comes as two jars. The server jar goes on a server, which then does everything, so players need no mod.
 Her own model comes in a resource pack that the server offers to players when they join; a server that
 would rather not use a pack can show her as a vanilla wither skeleton in costume. The client jar goes into
-your own game: it brings the mod to your single-player worlds and, on Minecraft 26.1 and later, shows your
+your own game: it brings the mod to your single-player worlds and shows your
 Hornet's health and silk on screen.
 
 Server owners and players need everything up to [Limits](#limits).
@@ -31,8 +31,10 @@ Either way you need:
 
 | Minecraft | Java |
 | --- | --- |
-| 1.21.1, 1.21.2, 1.21.3, 1.21.4, 1.21.5, 1.21.6, 1.21.7, 1.21.8, 1.21.9, 1.21.10, 1.21.11 | 21 or newer |
-| 26.1, 26.1.1, 26.1.2, 26.2, 26.3, 26.4, 26.4.1 | 25 or newer |
+| 26.2, 26.3, 26.4, 26.4.1 | 25 or newer |
+
+The last release for Minecraft 1.21.1 to 26.1.2 is
+[0.1.0-pre3](https://github.com/tetracionist/hornet-mod/releases/tag/v0.1.0-pre3).
 
 Jars are published on the repository's [Releases page](https://github.com/tetracionist/hornet-mod/releases).
 Each release has the two jars for every Minecraft version and one `hornet-resources.zip`. Take the jar whose
@@ -68,7 +70,7 @@ jar it shows your Hornet's health and silk; on any other server it does nothing.
 
 #### Her health and silk on screen
 
-On Minecraft 26.1 and later the client jar shows a small panel in the top left corner of the screen for
+The client jar shows a small panel in the top left corner of the screen for
 the Hornet who is your friend: her name, a red bar for her health with the numbers beside it, and nine
 squares for her silk. While she is waiting it says so next to her name. It works in your own worlds and on
 servers that run the server jar of the same release, and only you see it. Nobody without the client jar is
@@ -83,8 +85,6 @@ starts, changes that:
 | `looking` | While you look at her, and for three seconds after. The default. |
 | `always` | Whenever she is within 48 blocks of you, in the same dimension. |
 | `never` | Never. |
-
-On Minecraft 1.21.x the client jar has no panel yet; there it only brings the mod to your own worlds.
 
 The server jar is tested on dedicated servers by the checks under [Tests](#tests). For the client jar, CI
 checks what is in the jar; the client test, which starts a real game, is run by hand.
@@ -121,8 +121,7 @@ made the pack required. In your own game with the client jar it is the same pack
 
 **The costume** needs no resource pack. Players see a wither skeleton at three-quarter size, named Hornet:
 a skeleton skull for her mask, a leather tunic and leather pants dyed red for her cloak, and her needle in
-her hand. The needle is an iron spear on Minecraft 1.21.11 and later and an iron sword on older versions,
-which have no spears.
+her hand, which is an iron spear.
 
 In both looks she has 60 health (30 hearts). Before anyone befriends her she strolls around and attacks the
 hostile monsters she sees. She leaves players alone unless they hit her.
@@ -340,7 +339,7 @@ the three, with a warning in the server log.
 | --- | --- |
 | `src/main/java/dev/hornet/` | The server mod: setup, commands, natural spawning and the resource pack offer (`HornetMod`), her behaviour and every skill (`HornetBrain`), her stats and her two looks (`HornetBody`), the parts of her own model and their animation (`HornetModel`), the config file (`HornetConfig`). |
 | `src/main/java/dev/hornet/core/` | Rules that do not touch Minecraft: the skill list with costs and timings, the silk spool, cooldowns, trust, the choice of her next skill, and the pose of every model part (`Pose`, with the list of parts in `Rig`). |
-| `src/main/java/dev/hornet/mixin/` | The hooks into Minecraft's own code: a kept Hornet is not removed, who may target whom, her body can be created in Peaceful (needed from 26.2), and access to the setters that pose a display entity. |
+| `src/main/java/dev/hornet/mixin/` | The hooks into Minecraft's own code: a kept Hornet is not removed, who may target whom, her body can be created in Peaceful, and access to the setters that pose a display entity. |
 | `src/main/resources/hornet-rig.json` | The parts of her model and where each sits at rest. Generated; see [The model](#the-model). |
 | `src/pack/` | The resource pack. Generated; see [The model](#the-model). |
 | `tools/pack/` | The Python tools that generate, check and draw the model. |
@@ -354,19 +353,17 @@ the three, with a warning in the server log.
 ### Building
 
 ```
-./gradlew build -Pmc=1.21.11
+./gradlew build -Pmc=26.4.1
 ```
 
 This builds both jars for one Minecraft version into `build/libs/`, named
-`hornet-server-<mod version>+mc1.21.11.jar` and `hornet-client-<mod version>+mc1.21.11.jar`, builds the
+`hornet-server-<mod version>+mc26.4.1.jar` and `hornet-client-<mod version>+mc26.4.1.jar`, builds the
 resource pack as `build/pack/hornet-resources.zip`, and runs the unit tests. `-Pmc` takes any version listed
-in `versions.json`. Without it the build uses the default set in `gradle.properties`, currently 1.21.11. The
+in `versions.json`. Without it the build uses the default set in `gradle.properties`, currently 26.4.1. The
 pack is the same for every Minecraft version.
 
-Run Gradle with JDK 25 for every target, 1.21.x included. The build plugin, Fabric Loom 1.20.2, needs Java 25
-to run, and CI uses JDK 25 for all versions. The code is still compiled for the Java release given in
-`versions.json`, so the 1.21.x jars run on Java 21. The Gradle wrapper uses the JDK in `JAVA_HOME` if that is
-set.
+Run Gradle with JDK 25: the build plugin, Fabric Loom 1.20.2, needs it, and so does every supported Minecraft
+version. The Gradle wrapper uses the JDK in `JAVA_HOME` if that is set.
 
 The build writes the pack's SHA-1 into the server jar, together with the address players will download the
 pack from if you pass one with `-Ppack_url=<address>`. Without that property the jar has no address and
@@ -389,7 +386,7 @@ The build has two Gradle projects, one per mod, and both jars always come from t
   that drives her. It holds no model or texture files: her model is published as the resource pack only,
   and the client jar check fails a jar that has any.
 
-The root `build.gradle` holds what the two have in common: the Minecraft version, the mappings, Fabric
+The root `build.gradle` holds what the two have in common: the Minecraft version, Fabric
 Loader and Fabric API, the Java release and the version number. `client/build.gradle` holds only what
 makes the client mod different. The client mod's metadata says that it loads in game clients only and
 needs the server mod at exactly its own version.
@@ -402,8 +399,8 @@ a game which hears nothing for three seconds stops showing her. A game without t
 sent it. Apart from that message the server mod behaves the same with or without the client mod.
 
 Client code differs between Minecraft versions as the server mod's does, so the client project has its own
-`client/src/compat/`: `26` holds the panel, shared by every 26.x version; `26.1` and `26.4` hold the few
-lines that hand it to the game, which changed in 26.4; `none` is the empty stand-in for 1.21.x. The rules
+`client/src/compat/`: `26.2` and `26.4` hold the few lines that hand the panel to the game, which changed in
+26.4. The panel itself is in `client/src/main` and shared by every version. The rules
 of the panel that do not touch Minecraft (when to send, when to show, what counts as looking at her) are in
 `core` with the other rules, under the unit tests.
 
@@ -412,7 +409,7 @@ of the panel that do not touch Minecraft (when to send, when to show, what count
 One source tree builds every version. `versions.json` has one entry per Minecraft version:
 
 ```json
-"1.21.4": { "fabricApi": "0.119.4+1.21.4", "java": 21, "compat": "1.21.2" }
+"26.4": { "fabricApi": "0.169.4+26.4", "java": 25, "compat": "26.3" }
 ```
 
 - `fabricApi` is the Fabric API version the jars are compiled against.
@@ -423,12 +420,7 @@ One source tree builds every version. `versions.json` has one entry per Minecraf
 Everything in `src/main` and in `client/` is shared by all versions. Every call of the server mod whose
 Minecraft API differs between versions goes through the `Compat` class, and there is one copy of
 `Compat.java` per group of versions, in a
-directory named after the first Minecraft version it serves: 1.21.1, 1.21.2, 1.21.5, 1.21.9, 1.21.11, 26.1,
-26.2 and 26.3. Two things players can see are decided there as well: the costume's needle, which is why it
-changes at 1.21.11, and how the item shown by a model part selects its model, which on 1.21.1 is a custom
-model data number and from 1.21.2 the model's name. The build script also treats a version number starting
-with `1.` as obfuscated and builds it with Loom's remapping plugin and Mojang's official mappings; 26.1 and
-later are not obfuscated and are built without remapping.
+directory named after the first Minecraft version it serves: 26.2 and 26.3.
 
 To add a Minecraft version:
 
@@ -492,9 +484,8 @@ CI runs the first four of these for every version.
 - **Production check.** `scripts/prod-check.sh <version>` takes the server jar from an earlier
   `./gradlew build -Pmc=<version>` and boots it the way a server owner would, on a real Fabric server with
   Fabric API. It then summons Hornet from the console and checks that she is still there, unhurt, after a
-  switch to Peaceful, and, if the jar shows her own model, that the parts of the model exist. Before 26.1
-  the released jar is a remapped copy of what the self-test runs, and this is the only check that executes
-  it. The script needs `curl` and `python3`, and it downloads Fabric API and the Fabric server launcher's
+  switch to Peaceful, and, if the jar shows her own model, that the parts of the model exist. This
+  is the only check that runs the released jar itself. The script needs `curl` and `python3`, and it downloads Fabric API and the Fabric server launcher's
   libraries. Its server log is `build/prod/server.log`.
 - **Client jar check.** `scripts/client-jar-check.sh <version>` reads the client jar from an earlier
   `./gradlew build -Pmc=<version>`. It checks that the jar's metadata is valid and says `hornet-client`,
@@ -502,7 +493,7 @@ CI runs the first four of these for every version.
   the same build, which is the jar the production check boots; that it holds no model or texture files;
   and that neither jar holds anything of the self-test, the unit tests, the client test or the fortress test. It starts no
   game, so it cannot tell whether a game loads the jar. The script needs `python3`.
-- **Client test.** `scripts/client-test.sh <version>`, for Minecraft 26.1 and later, starts a real game
+- **Client test.** `scripts/client-test.sh <version>` starts a real game
   client with both mods and the test in `client/src/clientTest`. The test opens a single-player world,
   makes the player a Hornet's friend with string, and checks that the server recognises the client mod,
   that the panel has the server's numbers and follows a change at once, and that it is drawn or hidden as

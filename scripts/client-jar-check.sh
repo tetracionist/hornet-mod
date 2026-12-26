@@ -3,7 +3,7 @@
 # it claims to be, that the released server jar is nested inside it, and that neither model files nor
 # anything of the self-test or the unit tests are in it.
 #
-#   scripts/client-jar-check.sh 1.21.11
+#   scripts/client-jar-check.sh 26.4.1
 #
 # Whether a game client loads the jar and shows her is not something this can tell; it only reads files.
 # Run the build first. Needs python3.
@@ -42,18 +42,6 @@ def metadata(jar):
         return data if isinstance(data, dict) else {}
     except (KeyError, ValueError):
         return {}
-
-
-def namespace(jar):
-    """The names the jar's classes use for the game's: 'intermediary' is what an obfuscated game runs."""
-    try:
-        manifest = jar.read("META-INF/MANIFEST.MF").decode()
-    except KeyError:
-        return None
-    for line in manifest.splitlines():
-        if line.startswith("Fabric-Mapping-Namespace:"):
-            return line.split(":", 1)[1].strip()
-    return None
 
 
 # The classes of the self-test (src/smoke), the unit tests (src/test), the client test
@@ -109,9 +97,6 @@ if nested_bytes is not None:
     stray = test_classes(inner_names)
     check("the nested jar has nothing of the self-test or the unit tests", bool(test_sources) and not stray,
           ", ".join(stray) or "found no test sources in src/smoke and src/test to compare with")
-    if mc.startswith("1."):
-        check("the nested jar uses the names of the obfuscated game", namespace(nested) == "intermediary",
-              repr(namespace(nested)))
 
 # What must not be in it. Her model is published as the resource pack only, never inside a jar.
 bundled = sorted(name for name in names if name.startswith("assets/"))
@@ -119,9 +104,6 @@ check("the client jar carries no model or texture files", not bundled, ", ".join
 stray = test_classes(names)
 check("the client jar has nothing of the self-test or the unit tests", bool(test_sources) and not stray,
       ", ".join(stray) or "found no test sources in src/smoke and src/test to compare with")
-if mc.startswith("1."):
-    check("the client jar uses the names of the obfuscated game", namespace(client) == "intermediary",
-          repr(namespace(client)))
 
 if failed:
     print(f"Client jar check failed for Minecraft {mc}.")

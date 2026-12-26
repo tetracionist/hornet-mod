@@ -3,12 +3,11 @@
 # server owner runs it, then summons Hornet from the console and checks that she survives Peaceful
 # difficulty.
 #
-#   scripts/prod-check.sh 1.21.11
+#   scripts/prod-check.sh 26.4.1
 #
-# The self-test (smoke-test.sh) runs in the development setup, where the game's classes have readable
-# names. Before 26.1 the released jar is translated to the names the real game uses, and only this
-# check runs that translated jar. Peaceful is the probe because Hornet only survives it if the mod's
-# hooks into the game were applied.
+# The self-test (smoke-test.sh) runs the mod's classes in the development setup; this check runs the
+# released jar itself. Peaceful is the probe because Hornet only survives it if the mod's hooks into the
+# game were applied.
 #
 # Run the build first: this reuses the Minecraft server jar the build downloaded.
 # Running this accepts the Minecraft EULA (https://aka.ms/MinecraftEULA) for that throwaway server.
