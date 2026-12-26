@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "hornet",
+  "version": "${version}",
+  "name": "Hornet",
+  "description": "Hornet from Hollow Knight: Silksong as a companion you win over with spider silk. Server-side only.",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["dev.hornet.HornetMod"]
+  },
+  "mixins": ["hornet.mixins.json"],
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "fabric-api": "*",
+    "minecraft": "${minecraft}",
+    "java": ">=${java}"
+  }
+}
