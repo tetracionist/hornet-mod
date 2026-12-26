@@ -7,6 +7,7 @@ import net.fabricmc.fabric.api.util.EventResult;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -16,6 +17,7 @@ import net.minecraft.server.permissions.PermissionCheck;
 import net.minecraft.server.permissions.Permissions;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.Display;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
@@ -24,6 +26,7 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.DyedItemColor;
 
@@ -57,17 +60,20 @@ final class Compat {
         player.sendOverlayMessage(text);
     }
 
-    /** Damages the victim even if it was hit a moment ago, so multi-hit skills land every hit. */
     static boolean hurt(ServerLevel level, LivingEntity victim, DamageSource source, float amount) {
-        victim.invulnerableTime = 0;
         return victim.hurtServer(level, source, amount);
+    }
+
+    /** Ends the brief immunity after a hit, so that the next hit of a combo lands too. */
+    static void endInvulnerability(LivingEntity victim) {
+        victim.invulnerableTime = 0;
     }
 
     static void knockback(LivingEntity victim, double strength, double x, double z, DamageSource source, float damage) {
         victim.knockback(strength, x, z);
     }
 
-    /** Makes the kill count as the player's, so it drops experience and player-only loot. */
+    /** Makes a kill count as the player's, so it drops experience and player-only loot. */
     static void credit(LivingEntity victim, Player player) {
         victim.setLastHurtByPlayer(player, 100);
     }
@@ -93,5 +99,23 @@ final class Compat {
 
     static boolean preventsRest(Monster monster, Player player) {
         return monster.isPreventingPlayerRest((ServerLevel) monster.level(), player);
+    }
+
+    // ---------------------------------------------------------------- her custom model
+
+    static Display.ItemDisplay newItemDisplay(ServerLevel level) {
+        return new Display.ItemDisplay(EntityType.ITEM_DISPLAY, level);
+    }
+
+    /** Mounts a model part on her even though she already carries others. */
+    static boolean ride(Entity passenger, Entity vehicle) {
+        return passenger.startRiding(vehicle, true, true);
+    }
+
+    /** The item a model part displays. The item only carries the model; which item it is does not matter. */
+    static ItemStack partItem(String model, int customModelData) {
+        ItemStack stack = new ItemStack(Items.STRUCTURE_VOID);
+        stack.set(DataComponents.ITEM_MODEL, id("hornet", model));
+        return stack;
     }
 }

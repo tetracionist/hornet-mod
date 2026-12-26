@@ -9,9 +9,11 @@ import dev.hornet.core.SkillPlanner;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.particles.ParticleOptions;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
@@ -25,6 +27,7 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
@@ -43,6 +46,10 @@ final class HornetBrain {
     private static final double SIGHT = 20;
     private static final int ANGER_TICKS = 600;
     private static final float SLASH = 6;
+    /** Fights she cannot win: neither of these takes damage from her. */
+    private static final Set<String> NEVER_FIGHTS = Set.of("wither", "ender_dragon");
+    /** Monsters she leaves alone until they go for her or her friend, like the game's neutral mobs. */
+    private static final Set<String> ONLY_IF_ATTACKED = Set.of("zombie_villager", "warden", "piglin", "piglin_brute");
 
     final Mob mob;
     private final SilkSpool spool;
@@ -64,12 +71,16 @@ final class HornetBrain {
     private boolean parried;
     private final List<LivingEntity> struck = new ArrayList<>();
     private final List<Vec3> nails = new ArrayList<>();
+    /** Her custom model, or null when she is shown as a skeleton in costume. */
+    private final HornetModel model;
 
     HornetBrain(Mob mob) {
         this.mob = mob;
         HornetMod.Saved saved = mob.getAttachedOrThrow(HornetMod.SAVED);
         this.bond = saved.bond();
         this.spool = new SilkSpool(saved.silk());
+        this.model = HornetMod.customLook ? new HornetModel(mob, HornetMod.rig) : null;
+        HornetBody.dress(mob, model != null);
         // Replace the skeleton's own behaviour; its navigation and look control keep working.
         mob.removeAllGoals(goal -> true);
         mob.getNavigation().setCanFloat(true);
@@ -83,6 +94,10 @@ final class HornetBrain {
         return cast;
     }
 
+    int silk() {
+        return spool.silk();
+    }
+
     private ServerLevel level() {
         return (ServerLevel) mob.level();
     }
@@ -94,20 +109,23 @@ final class HornetBrain {
     // ---------------------------------------------------------------- friendship
 
     /**
-     * Some versions send two packets for one click, so a repeat within two ticks is swallowed. Holding
-     * the button repeats every four ticks and still works.
+     * Some versions send two packets for one click, so a repeat within two server ticks is swallowed.
+     * Holding the button repeats every four ticks and still works.
      */
     InteractionResult interact(ServerPlayer player) {
         ItemStack held = player.getItemInHand(InteractionHand.MAIN_HAND);
         boolean silk = held.is(Items.STRING);
         if (!silk && !(held.isEmpty() && bond.isFriend(player.getUUID()))) return InteractionResult.PASS;
-        if (player.getUUID().equals(lastClicker) && now - lastClick <= 2) return InteractionResult.SUCCESS;
+        long tick = level().getServer().getTickCount();
+        if (player.getUUID().equals(lastClicker) && tick - lastClick <= 2) return InteractionResult.SUCCESS;
         lastClicker = player.getUUID();
-        lastClick = now;
+        lastClick = tick;
         if (silk) return offerSilk(player, held);
 
+        // An empty hand toggles waiting, and also calls her off whatever she is fighting.
         bond = bond.withStaying(!bond.staying());
         save();
+        target = null;
         mob.getNavigation().stop();
         tell(player, bond.staying() ? "Hornet will wait here." : "Hornet follows you.");
         return InteractionResult.SUCCESS;
@@ -156,6 +174,7 @@ final class HornetBrain {
     }
 
     void died() {
+        if (model != null) model.collapse();
         bond.friend().map(id -> level().getServer().getPlayerList().getPlayer(id)).ifPresent(friend ->
                 friend.sendSystemMessage(Component.literal("Hornet has fallen.").withStyle(ChatFormatting.RED)));
     }
@@ -184,7 +203,7 @@ final class HornetBrain {
             grudge = attacker;
             grudgeUntil = now + ANGER_TICKS;
         }
-        target = attacker;
+        if (!NEVER_FIGHTS.contains(typeName(attacker))) target = attacker;
         return true;
     }
 
@@ -195,25 +214,44 @@ final class HornetBrain {
         return owner != null && (owner == target || owner == grudge);
     }
 
-    /** Whom her attacks may hit. Bystanders, her friend and her friend's pets are never harmed. */
+    /**
+     * Whom her attacks may hit: her current target, and monsters that are hostile by nature or have turned
+     * on her or her friend. Bystanders, her friend and her friend's pets are never harmed.
+     */
     private boolean isFoe(LivingEntity e) {
         if (e == mob || !e.isAlive() || bond.isFriend(e.getUUID()) || HornetMod.isHornet(e)) return false;
         if (e instanceof Player player && (player.isCreative() || player.isSpectator())) return false;
         Player friend = friend();
         if (friend != null && e instanceof OwnableEntity pet && pet.getOwner() == friend) return false;
-        return e == target || e instanceof Enemy;
+        return e == target || e instanceof Enemy && !NEVER_FIGHTS.contains(typeName(e)) && provoked(e);
+    }
+
+    /** True for ordinary monsters, and for neutral ones once they go for her or her friend. */
+    private boolean provoked(LivingEntity e) {
+        if (!(e instanceof NeutralMob) && !ONLY_IF_ATTACKED.contains(typeName(e))) return true;
+        LivingEntity theirs = e instanceof Mob other ? other.getTarget() : null;
+        return theirs != null && (theirs == mob || theirs == friend());
+    }
+
+    private static String typeName(LivingEntity e) {
+        return BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).getPath();
     }
 
     private boolean hit(LivingEntity victim, float damage, double knock) {
         if (!isFoe(victim)) return false;
-        if (victim instanceof Player) damage /= 2;
+        if (victim instanceof Player) {
+            damage /= 2; // and players keep the game's brief immunity after each hit
+        } else {
+            Compat.endInvulnerability(victim);
+            // Credited before the blow, so that a kill with this very hit already counts as her friend's.
+            Player friend = friend();
+            if (friend != null) Compat.credit(victim, friend);
+        }
         DamageSource source = level().damageSources().mobAttack(mob);
         if (!Compat.hurt(level(), victim, source, damage)) return false;
         if (knock > 0) {
             Compat.knockback(victim, knock, mob.getX() - victim.getX(), mob.getZ() - victim.getZ(), source, damage);
         }
-        Player friend = friend();
-        if (friend != null) Compat.credit(victim, friend);
         return true;
     }
 
@@ -238,6 +276,7 @@ final class HornetBrain {
             if (target != null) fight();
             else rest();
         }
+        if (model != null) model.tick(cast, castTick);
         // Drifter's Cloak: a long fall becomes a glide, unless she is diving on purpose.
         Vec3 v = mob.getDeltaMovement();
         boolean diving = cast == Skill.DOWN_STRIKE || cast == Skill.SHARPDART;
@@ -248,9 +287,12 @@ final class HornetBrain {
         if (spool.silk() != before) save();
     }
 
-    /** The game hands a skeleton its melee behaviour back whenever its equipment changes, and armour wears out. */
+    /** Once a second: undo what the game does to her behind the mod's back. */
     private void upkeep() {
         mob.removeAllGoals(goal -> true);
+        HornetBody.dress(mob, model != null); // in case something stripped her invisibility or re-armed her
+        if (model == null) HornetModel.partsOn(mob).forEach(Entity::discard); // left over from the other look
+        if (mob.isPassenger()) mob.stopRiding(); // a boat or minecart that scooped her up
         for (EquipmentSlot slot : new EquipmentSlot[] {EquipmentSlot.CHEST, EquipmentSlot.LEGS}) {
             ItemStack worn = mob.getItemBySlot(slot);
             if (worn.isDamaged()) worn.setDamageValue(0);
@@ -269,25 +311,21 @@ final class HornetBrain {
 
         Player friend = friend();
         if (friend != null && !bond.staying()) {
-            // Fight whoever her friend is fighting, players included.
+            // Stand with her friend: against whatever hurt them, and against the monsters and players they attack.
+            // Animals and villagers her friend hits are none of her business.
             boolean attacking = friend.tickCount - friend.getLastHurtMobTimestamp() < 200;
-            for (LivingEntity e : new LivingEntity[] {friend.getLastHurtByMob(), attacking ? friend.getLastHurtMob() : null}) {
-                if (e == null || mob.distanceToSqr(e) > SIGHT * SIGHT) continue;
+            LivingEntity victim = attacking ? friend.getLastHurtMob() : null;
+            if (!(victim instanceof Enemy) && !(victim instanceof Player)) victim = null;
+            for (LivingEntity e : new LivingEntity[] {friend.getLastHurtByMob(), victim}) {
+                if (e == null || mob.distanceToSqr(e) > SIGHT * SIGHT || NEVER_FIGHTS.contains(typeName(e))) continue;
                 target = e; // isFoe accepts her chosen target, so choose first and ask second
                 if (isFoe(e)) return;
                 target = null;
             }
         }
         target = level().getEntitiesOfClass(LivingEntity.class, mob.getBoundingBox().inflate(SIGHT, 8, SIGHT),
-                        e -> e instanceof Enemy && isFoe(e) && provoked(e) && mob.hasLineOfSight(e)).stream()
+                        e -> isFoe(e) && mob.hasLineOfSight(e)).stream()
                 .min(Comparator.comparingDouble(mob::distanceToSqr)).orElse(null);
-    }
-
-    /** Neutral monsters such as endermen are left alone until they threaten her or her friend. */
-    private boolean provoked(LivingEntity e) {
-        if (!(e instanceof NeutralMob)) return true;
-        LivingEntity theirs = e instanceof Mob other ? other.getTarget() : null;
-        return theirs != null && (theirs == mob || theirs == friend());
     }
 
     private void fight() {
@@ -423,7 +461,7 @@ final class HornetBrain {
                     Vec3 to = from.add(castDir.scale(9));
                     line(from, to, ParticleTypes.END_ROD);
                     sound(Sfx.THROW, 1, 1.4f);
-                    Compat.swing(mob);
+                    swing();
                     for (LivingEntity e : foesAlong(from, to, 0.7)) hit(e, 14, 0.8);
                 }
             }
@@ -463,7 +501,7 @@ final class HornetBrain {
     }
 
     private void slash(double reach, float damage, double knock) {
-        Compat.swing(mob);
+        swing();
         sound(Sfx.SLASH, 1, 1.2f);
         particles(ParticleTypes.SWEEP_ATTACK, chest().add(castDir.scale(1.2)), 1, 0);
         boolean landed = false;
@@ -500,7 +538,7 @@ final class HornetBrain {
         for (LivingEntity e : foesWithin(mob.position(), 1.2)) {
             if (hit(e, SLASH, 0)) {
                 spool.gain(1);
-                Compat.swing(mob);
+                swing();
                 sound(Sfx.STRIKE, 1, 1.5f);
                 push(new Vec3(0, 0.6, 0));
                 return;
@@ -617,6 +655,16 @@ final class HornetBrain {
     }
 
     // ---------------------------------------------------------------- helpers
+
+    private void swing() {
+        Compat.swing(mob);
+        if (model != null) model.slash();
+    }
+
+    /** She is gone for good, as opposed to unloaded with her chunk: her model must not stay behind. */
+    void removed() {
+        if (model != null) model.discardLater();
+    }
 
     private Vec3 chest() {
         return mob.position().add(0, mob.getBbHeight() * 0.6, 0);

@@ -1,0 +1,15 @@
+{
+  "parts": [
+    {"name": "head", "model": "head", "customModelData": 7301, "pivot": [0, 1.05, 0], "yaw": 0},
+    {"name": "cloak", "model": "cloak", "customModelData": 7302, "pivot": [0, 0.5, 0], "yaw": 0},
+    {"name": "flap_0", "model": "flap", "customModelData": 7303, "pivot": [0, 0.5, -0.3], "yaw": 0},
+    {"name": "flap_1", "model": "flap", "customModelData": 7303, "pivot": [-0.26, 0.5, -0.15], "yaw": 60},
+    {"name": "flap_2", "model": "flap", "customModelData": 7303, "pivot": [-0.26, 0.5, 0.15], "yaw": 120},
+    {"name": "flap_3", "model": "flap", "customModelData": 7303, "pivot": [0, 0.5, 0.3], "yaw": 180},
+    {"name": "flap_4", "model": "flap", "customModelData": 7303, "pivot": [0.26, 0.5, 0.15], "yaw": 240},
+    {"name": "flap_5", "model": "flap", "customModelData": 7303, "pivot": [0.26, 0.5, -0.15], "yaw": 300},
+    {"name": "leg_left", "model": "leg", "customModelData": 7304, "pivot": [-0.1, 0.3, 0], "yaw": 0},
+    {"name": "leg_right", "model": "leg", "customModelData": 7304, "pivot": [0.1, 0.3, 0], "yaw": 0},
+    {"name": "needle", "model": "needle", "customModelData": 7305, "pivot": [0.4, 0.75, -0.1], "yaw": 0}
+  ]
+}

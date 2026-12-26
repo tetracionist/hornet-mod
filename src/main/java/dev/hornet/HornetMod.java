@@ -3,12 +3,22 @@ package dev.hornet;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import dev.hornet.core.Bond;
+import dev.hornet.core.Rig;
 import dev.hornet.core.SilkSpool;
 import dev.hornet.core.Skill;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.util.Collection;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Properties;
+import java.util.Queue;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentRegistry;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentType;
@@ -18,12 +28,15 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.UUIDUtil;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.common.ClientboundResourcePackPushPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -31,6 +44,7 @@ import net.minecraft.world.Difficulty;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.monster.Enemy;
@@ -63,19 +77,55 @@ public final class HornetMod implements ModInitializer {
     public static final AttachmentType<Saved> SAVED =
             AttachmentRegistry.createPersistent(Compat.id("hornet", "hornet"), Saved.CODEC);
 
+    /** Marks the item displays that make up her custom model, with the name of the part each one is. */
+    public static final AttachmentType<String> PART =
+            AttachmentRegistry.createPersistent(Compat.id("hornet", "part"), Codec.STRING);
+
+    /** The resource pack with her model: where clients download it, and its SHA-1, or "" if that is unknown. */
+    record Pack(String url, String sha1) {
+    }
+
+    private static final UUID PACK_ID = UUID.nameUUIDFromBytes("hornet:resource-pack".getBytes(StandardCharsets.UTF_8));
+
     static HornetConfig config;
+    static Rig rig;
+    static Pack pack;
+    /** Whether she is shown with her own model, as opposed to a wither skeleton in costume. */
+    static boolean customLook;
+    /** Model parts to remove on the next tick: always, or only if they turn out to ride nothing. */
+    private static final Queue<Entity> DOOMED = new ConcurrentLinkedQueue<>();
+    private static final Queue<Entity> LOADED_PARTS = new ConcurrentLinkedQueue<>();
     /** Every loaded Hornet. Concurrent because world generation threads also ask {@link #isKept}. */
     private static final Map<UUID, HornetBrain> BRAINS = new ConcurrentHashMap<>();
 
     @Override
     public void onInitialize() {
         config = HornetConfig.load(FabricLoader.getInstance().getConfigDir().resolve("hornet.properties"));
+        rig = Rig.read(new InputStreamReader(resource("/hornet-rig.json"), StandardCharsets.UTF_8));
+        pack = choosePack();
+        customLook = config.look() == HornetConfig.Look.CUSTOM || config.look() == HornetConfig.Look.AUTO && pack != null;
+        LOG.info("Hornet is shown {}", !customLook ? "as a wither skeleton in costume"
+                : pack == null ? "with her own model; no resource pack is offered to players"
+                : "with her own model; players are offered the resource pack at " + pack.url());
+
+        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
+            if (!customLook || pack == null) return;
+            handler.send(new ClientboundResourcePackPushPacket(PACK_ID, pack.url(), pack.sha1(),
+                    config.resourcePackRequired(),
+                    Optional.of(Component.literal("Hornet's model. Without it she appears as placeholder shapes."))));
+        });
 
         ServerEntityEvents.ENTITY_LOAD.register((entity, level) -> {
             if (entity instanceof Mob mob && mob.hasAttached(SAVED)) BRAINS.put(mob.getUUID(), new HornetBrain(mob));
+            else if (entity.hasAttached(PART)) LOADED_PARTS.add(entity);
         });
-        ServerEntityEvents.ENTITY_UNLOAD.register((entity, level) ->
-                BRAINS.computeIfPresent(entity.getUUID(), (id, brain) -> brain.mob == entity ? null : brain));
+        ServerEntityEvents.ENTITY_UNLOAD.register((entity, level) -> {
+            HornetBrain brain = BRAINS.get(entity.getUUID());
+            if (brain == null || brain.mob != entity) return;
+            BRAINS.remove(entity.getUUID());
+            Entity.RemovalReason reason = entity.getRemovalReason();
+            if (reason != null && reason.shouldDestroy()) brain.removed();
+        });
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> BRAINS.clear());
         ServerTickEvents.END_SERVER_TICK.register(HornetMod::tick);
 
@@ -117,6 +167,32 @@ public final class HornetMod implements ModInitializer {
         });
     }
 
+    private static InputStream resource(String path) {
+        InputStream in = HornetMod.class.getResourceAsStream(path);
+        if (in == null) throw new IllegalStateException("The Hornet jar is missing " + path);
+        return in;
+    }
+
+    private static Pack choosePack() {
+        String url = config.resourcePackUrl();
+        if (url.equalsIgnoreCase("none")) return null;
+        if (!url.isEmpty()) return new Pack(url, config.resourcePackSha1());
+        // The release build records where its own pack is published; other builds have no address.
+        Properties built = new Properties();
+        try (InputStream in = resource("/hornet-pack.properties")) {
+            built.load(in);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        String builtIn = built.getProperty("url", "").trim();
+        return builtIn.isEmpty() ? null : new Pack(builtIn, built.getProperty("sha1", "").trim());
+    }
+
+    /** Removes model parts on the next tick, safely outside whatever the game is doing right now. */
+    static void discardLater(Collection<? extends Entity> parts) {
+        DOOMED.addAll(parts);
+    }
+
     private static int summon(CommandSourceStack source) {
         if (!spawn(source.getLevel(), source.getPosition(), true)) {
             source.sendFailure(Component.literal("Hornet could not be summoned here."));
@@ -152,13 +228,19 @@ public final class HornetMod implements ModInitializer {
         Mob mob = HornetBody.create(level);
         if (mob == null) return false;
         mob.setPos(pos.x, pos.y, pos.z);
-        HornetBody.dress(mob);
+        HornetBody.build(mob);
+        HornetBody.dress(mob, customLook);
         if (kept) mob.setPersistenceRequired();
         mob.setAttached(SAVED, new Saved(Bond.NONE, SilkSpool.MAX));
         return level.addFreshEntity(mob);
     }
 
     private static void tick(MinecraftServer server) {
+        for (Entity part; (part = DOOMED.poll()) != null; ) part.discard();
+        // A part without her, say after she was removed while the mod was not running, is litter.
+        for (Entity part; (part = LOADED_PARTS.poll()) != null; ) {
+            if (part.isAlive() && part.getVehicle() == null) part.discard();
+        }
         if (!server.tickRateManager().runsNormally()) return;
         for (HornetBrain brain : BRAINS.values()) {
             Mob mob = brain.mob;
@@ -189,6 +271,11 @@ public final class HornetMod implements ModInitializer {
 
     public static boolean isHornet(Entity entity) {
         return BRAINS.containsKey(entity.getUUID());
+    }
+
+    /** Used by the mixin: whether this is the kind of creature her body is made from. */
+    public static boolean isBodyType(EntityType<?> type) {
+        return BuiltInRegistries.ENTITY_TYPE.getKey(type).getPath().equals("wither_skeleton");
     }
 
     /** Used by the mixin: a Hornet someone summoned or gave silk to is never removed by the game. */

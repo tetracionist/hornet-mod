@@ -2,46 +2,89 @@ package dev.hornet;
 
 import java.io.IOException;
 import java.io.Reader;
-import java.io.Writer;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Locale;
 import java.util.Properties;
 
 /** config/hornet.properties, created with defaults on first start. */
-public record HornetConfig(int silkToBefriend, boolean naturalSpawns, double spawnChancePerMinute) {
+public record HornetConfig(int silkToBefriend, boolean naturalSpawns, double spawnChancePerMinute, Look look,
+                           String resourcePackUrl, String resourcePackSha1, boolean resourcePackRequired) {
+    /** How she is shown: her own model (needs the resource pack), a skeleton in costume, or whichever is possible. */
+    public enum Look { AUTO, CUSTOM, VANILLA }
+
+    private static final String DEFAULTS = """
+            # Hornet. The server reads this file when it starts.
+
+            # Pieces of string a player must give her to become her friend.
+            silkToBefriend=8
+
+            # Whether a wild Hornet now and then appears near players in the Overworld, and the chance of
+            # that per player and minute (0 to 1).
+            naturalSpawns=true
+            spawnChancePerMinute=0.02
+
+            # How she looks.
+            #   custom   her own model. Players need the resource pack below, or they see placeholder shapes.
+            #   vanilla  a wither skeleton in costume. Needs no resource pack.
+            #   auto     custom if this server has a resource pack to offer (see below), otherwise vanilla.
+            look=auto
+
+            # The resource pack with her model, offered to every player who joins while the custom look is on.
+            #   resourcePackUrl       where players download it. Empty: the address built into this jar, which
+            #                         is the pack published with the release. "none": do not offer a pack; use
+            #                         this with look=custom if players get the pack some other way.
+            #   resourcePackSha1      its SHA-1 checksum, only needed for a pack address of your own.
+            #   resourcePackRequired  true makes players who decline the pack leave.
+            resourcePackUrl=
+            resourcePackSha1=
+            resourcePackRequired=false
+            """;
+
     static HornetConfig load(Path file) {
         Properties p = new Properties();
-        if (Files.exists(file)) {
+        try {
+            if (!Files.exists(file)) {
+                Files.createDirectories(file.getParent());
+                Files.writeString(file, DEFAULTS);
+            }
             try (Reader in = Files.newBufferedReader(file)) {
                 p.load(in);
-            } catch (IOException | IllegalArgumentException e) {
-                HornetMod.LOG.warn("Could not read {}, using defaults", file, e);
             }
-        } else {
-            p.setProperty("silkToBefriend", "8");
-            p.setProperty("naturalSpawns", "true");
-            p.setProperty("spawnChancePerMinute", "0.02");
-            try {
-                Files.createDirectories(file.getParent());
-                try (Writer out = Files.newBufferedWriter(file)) {
-                    p.store(out, "Hornet mod");
-                }
-            } catch (IOException e) {
-                HornetMod.LOG.warn("Could not write {}", file, e);
-            }
+        } catch (IOException | IllegalArgumentException e) {
+            HornetMod.LOG.warn("Could not read {}, using defaults", file, e);
         }
         return new HornetConfig(
                 Math.max(1, (int) number(p, "silkToBefriend", 8)),
-                Boolean.parseBoolean(p.getProperty("naturalSpawns", "true").trim()),
-                Math.clamp(number(p, "spawnChancePerMinute", 0.02), 0, 1));
+                Boolean.parseBoolean(text(p, "naturalSpawns", "true")),
+                Math.clamp(number(p, "spawnChancePerMinute", 0.02), 0, 1),
+                look(text(p, "look", "auto")),
+                text(p, "resourcePackUrl", ""),
+                text(p, "resourcePackSha1", ""),
+                Boolean.parseBoolean(text(p, "resourcePackRequired", "false")));
+    }
+
+    private static String text(Properties p, String key, String fallback) {
+        return p.getProperty(key, fallback).trim();
     }
 
     private static double number(Properties p, String key, double fallback) {
         try {
-            return Double.parseDouble(p.getProperty(key, String.valueOf(fallback)).trim());
+            double value = Double.parseDouble(text(p, key, String.valueOf(fallback)));
+            if (Double.isFinite(value)) return value;
         } catch (NumberFormatException e) {
-            HornetMod.LOG.warn("{} is not a number, using {}", key, fallback);
-            return fallback;
+            // reported below
+        }
+        HornetMod.LOG.warn("{} is not a number, using {}", key, fallback);
+        return fallback;
+    }
+
+    private static Look look(String value) {
+        try {
+            return Look.valueOf(value.toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            HornetMod.LOG.warn("look must be auto, custom or vanilla, not '{}'; using auto", value);
+            return Look.AUTO;
         }
     }
 }

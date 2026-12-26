@@ -28,6 +28,30 @@ sourceSets {
     }
 }
 
+// The resource pack with her custom model: one zip that serves every Minecraft version.
+def packZip = tasks.register('packZip', Zip) {
+    from 'src/pack'
+    archiveFileName = 'hornet-resources.zip'
+    destinationDirectory = layout.buildDirectory.dir('pack')
+}
+// Records in the jar where that pack is published and its checksum, for the offer made to joining players.
+// Only a release build knows an address (pack_url); without one the mod falls back to the costume look.
+def packInfo = tasks.register('packInfo') {
+    def zip = packZip.flatMap { it.archiveFile }
+    def url = providers.gradleProperty('pack_url').orElse('')
+    def out = layout.buildDirectory.dir('generated/packInfo')
+    inputs.file(zip)
+    inputs.property('url', url)
+    outputs.dir(out)
+    doLast {
+        def sha1 = java.security.MessageDigest.getInstance('SHA-1').digest(zip.get().asFile.bytes).encodeHex().toString()
+        def file = new File(out.get().asFile, 'hornet-pack.properties')
+        file.parentFile.mkdirs()
+        file.text = "url=${url.get()}\nsha1=${sha1}\n"
+    }
+}
+sourceSets.main.resources.srcDir(packInfo)
+
 loom {
     // Compiling against the server alone guarantees that no client code creeps in.
     serverOnlyMinecraftJar()

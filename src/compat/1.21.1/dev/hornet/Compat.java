@@ -5,6 +5,7 @@ import java.util.function.Predicate;
 import net.fabricmc.fabric.api.entity.event.v1.EntitySleepEvents;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -13,6 +14,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.Display;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
@@ -20,7 +22,9 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.CustomModelData;
 import net.minecraft.world.item.component.DyedItemColor;
 
 /**
@@ -53,17 +57,20 @@ final class Compat {
         player.displayClientMessage(text, true);
     }
 
-    /** Damages the victim even if it was hit a moment ago, so multi-hit skills land every hit. */
     static boolean hurt(ServerLevel level, LivingEntity victim, DamageSource source, float amount) {
-        victim.invulnerableTime = 0;
         return victim.hurt(source, amount);
+    }
+
+    /** Ends the brief immunity after a hit, so that the next hit of a combo lands too. */
+    static void endInvulnerability(LivingEntity victim) {
+        victim.invulnerableTime = 0;
     }
 
     static void knockback(LivingEntity victim, double strength, double x, double z, DamageSource source, float damage) {
         victim.knockback(strength, x, z);
     }
 
-    /** Makes the kill count as the player's, so it drops experience and player-only loot. */
+    /** Makes a kill count as the player's, so it drops experience and player-only loot. */
     static void credit(LivingEntity victim, Player player) {
         victim.setLastHurtByPlayer(player);
     }
@@ -89,5 +96,23 @@ final class Compat {
 
     static boolean preventsRest(Monster monster, Player player) {
         return monster.isPreventingPlayerRest(player);
+    }
+
+    // ---------------------------------------------------------------- her custom model
+
+    static Display.ItemDisplay newItemDisplay(ServerLevel level) {
+        return new Display.ItemDisplay(EntityType.ITEM_DISPLAY, level);
+    }
+
+    /** Mounts a model part on her even though she already carries others. */
+    static boolean ride(Entity passenger, Entity vehicle) {
+        return passenger.startRiding(vehicle, true);
+    }
+
+    /** The item a model part displays. This version has no item-model component, so the resource pack picks the model by number. */
+    static ItemStack partItem(String model, int customModelData) {
+        ItemStack stack = new ItemStack(Items.STRUCTURE_VOID);
+        stack.set(DataComponents.CUSTOM_MODEL_DATA, new CustomModelData(customModelData));
+        return stack;
     }
 }

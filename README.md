@@ -40,10 +40,10 @@ A Hornet enters the world in one of two ways.
 
 **By herself.** Once a minute the mod rolls for every player in the Overworld, spectators excepted. With the
 default chance of 2%, a wild Hornet then appears on the surface 24 blocks from that player; for a lone
-player that is about once in 50 minutes. At most one appears per minute, none while an unbefriended Hornet
-is already loaded in the Overworld, none on water or lava, and none in Peaceful. This is the mod's own roll,
-not the game's monster spawning, so light level and the mob-spawning game rule do not affect it. The
-[config file](#configuration) changes the chance or switches it off.
+player that is about once in 50 minutes. At most one appears per minute, none while there is already an
+unbefriended Hornet in a loaded part of the Overworld, none on water or lava, and none in Peaceful. This is
+the mod's own roll, not the game's monster spawning, so light level and the mob-spawning game rule do not
+affect it. The [config file](#configuration) changes the chance or switches it off.
 
 **By command.** An operator runs `/hornet summon`; see [Commands](#commands).
 
@@ -99,7 +99,7 @@ above your hotbar:
   the loot that needs a player kill.
 - **She is yours for good, and she can die.** The bond is saved with her and survives restarts. It cannot
   be ended or passed to another player. If she dies you are told `Hornet has fallen.` in chat; she drops
-  nothing and does not come back.
+  no items and does not come back.
 
 ## Her skills
 
@@ -136,9 +136,10 @@ skill starts, and each skill also has its own cooldown, a few seconds for most. 
 
 ## How she behaves in the world
 
-- **What she attacks.** Wild or befriended, she attacks monsters she can see within 20 blocks. Neutral
-  monsters such as endermen are left alone until they go for her or her friend. She never starts a fight
-  with a player: she fights players only if they hit her, hurt her friend, or were hit by her friend.
+- **What she attacks.** With or without a friend, she attacks monsters she can see within 20 blocks. She
+  makes no exception for monsters you want alive, such as a zombie villager you are curing. Neutral monsters
+  such as endermen are left alone until they go for her or her friend. She never starts a fight with a
+  player: she fights players only if they hit her, hurt her friend, or were hit by her friend.
 - **What she never harms.** Her friend, her friend's pets, other Hornets, and players in Creative or
   Spectator mode, even if a Creative player hits her. Her attacks damage only her current target and
   monsters, so villagers, animals and other players standing nearby are safe unless one of them is her
@@ -151,12 +152,12 @@ skill starts, and each skill also has its own cooldown, a few seconds for most. 
   for her if she is already fighting them or, for a tamed wolf, its owner.
 - **Damage.** She takes no fall damage. Her attacks do half damage to players. None of her skills breaks or
   places blocks.
-- **Sleeping.** A bed works with Hornets nearby, wild or befriended. Other monsters near the bed still
+- **Sleeping.** A bed works with a Hornet nearby, befriended or not. Other monsters near the bed still
   prevent sleeping.
 - **Peaceful.** No wild Hornet appears in Peaceful, and a wild one is removed like any monster. A Hornet who
   was summoned or given string is kept when you switch to Peaceful. On Minecraft 26.2 and later that only
-  holds while she stays loaded: those versions do not create or load monsters at all in Peaceful, so in
-  Peaceful `/hornet summon` fails there, and a Hornet whose chunk is loaded from disk is lost.
+  holds while she stays loaded: those versions do not create or load monsters at all while the difficulty
+  is Peaceful, so `/hornet summon` then fails and a Hornet whose chunk is loaded from disk is lost.
 - **Wild ones leave, the others stay.** A wild Hornet disappears like any monster when no player is near.
   One who was summoned, or who has been given even one piece of string, does not: she stays until she is
   killed. An operator can remove the nearest one with

@@ -2,7 +2,7 @@
   "required": true,
   "package": "dev.hornet.mixin",
   "compatibilityLevel": "JAVA_21",
-  "mixins": ["MobMixin"],
+  "mixins": ["DisplayAccessor", "EntityTypeMixin", "MobMixin"],
   "injectors": {
     "defaultRequire": 1
   }
