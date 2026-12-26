@@ -2,6 +2,7 @@ package dev.hornet;
 
 import dev.hornet.core.Bond;
 import dev.hornet.core.Cooldowns;
+import dev.hornet.core.Focus;
 import dev.hornet.core.SilkSpool;
 import dev.hornet.core.Situation;
 import dev.hornet.core.Skill;
@@ -61,6 +62,11 @@ final class HornetBrain {
     private long now;
 
     private LivingEntity target;
+    private final Focus focus = new Focus();
+    private long nextLook;
+    private long nextRescue;
+    /** When she last knew a way to her friend on foot, or was busy with something else. */
+    private long wayKnown;
     /** The player she is angry with, and until when. */
     private LivingEntity grudge;
     private long grudgeUntil;
@@ -97,6 +103,10 @@ final class HornetBrain {
 
     Skill casting() {
         return cast;
+    }
+
+    LivingEntity target() {
+        return target;
     }
 
     int silk() {
@@ -222,7 +232,8 @@ final class HornetBrain {
             grudge = attacker;
             grudgeUntil = now + ANGER_TICKS;
         }
-        if (!NEVER_FIGHTS.contains(typeName(attacker))) target = attacker;
+        // She answers whoever hits her, but not by turning her back on something that is attacking her friend.
+        if (!NEVER_FIGHTS.contains(typeName(attacker)) && (attacker == grudge || !menaces(target))) turnTo(attacker);
         return true;
     }
 
@@ -268,6 +279,7 @@ final class HornetBrain {
         }
         DamageSource source = level().damageSources().mobAttack(mob);
         if (!Compat.hurt(level(), victim, source, damage)) return false;
+        if (victim == target) focus.landed(now);
         if (knock > 0) {
             Compat.knockback(victim, knock, mob.getX() - victim.getX(), mob.getZ() - victim.getZ(), source, damage);
         }
@@ -285,15 +297,25 @@ final class HornetBrain {
         now++;
         int before = spool.silk();
         spool.tick();
-        if (now % 20 == 0) upkeep();
+        if (now % 20 == 0) {
+            upkeep();
+            focus.forget(now);
+        }
         if (mob.isInWater() && mob.getFluidHeight(FluidTags.WATER) > 0.4) mob.getJumpControl().jump();
 
+        if (now % 5 == 0) rescue();
+        if (cast == Skill.NEEDOLIN) {
+            // Her song calms the monsters around; only an attack on her friend makes her break it off.
+            pickTarget();
+            if (!menaces(target)) target = null;
+        }
         if (cast != null) {
             runCast();
         } else {
             pickTarget();
             if (target != null) fight();
             else rest();
+            if (target != null) wayKnown = now;
         }
         if (model != null) model.tick(cast, castTick);
         // Drifter's Cloak: a long fall becomes a glide, unless she is diving on purpose.
@@ -326,25 +348,113 @@ final class HornetBrain {
         if (target != null && (!isFoe(target) || target.level() != mob.level() || mob.distanceToSqr(target) > 32 * 32)) {
             target = null;
         }
-        if (target != null || now % 10 != 0) return;
+        Player friend = bond.staying() ? null : friend();
+        if (target != null && target != grudge) {
+            if (friend != null && target instanceof Enemy && strayed(friend)) {
+                target = null; // no chase is worth leaving her friend alone for
+                if (mob.distanceTo(friend) > Focus.LEASH + 4 && friend.onGround()) teleportTo(friend);
+            } else if (focus.hopeless(mob.distanceTo(target), now)) {
+                focus.shun(target.getUUID(), menaces(target), now);
+                target = null;
+                if (friend != null) returnTo(friend);
+            }
+        }
+        // Counted from her last look, not by the clock: in a busy fight she is rarely between two skills on a given tick.
+        if (now < nextLook || target != null && (target == grudge || friend == null)) return;
+        nextLook = now + 10;
 
-        Player friend = friend();
-        if (friend != null && !bond.staying()) {
+        if (friend != null) {
             // Stand with her friend: against whatever hurt them, and against the monsters and players they attack.
             // Animals and villagers her friend hits are none of her business.
             boolean attacking = friend.tickCount - friend.getLastHurtMobTimestamp() < 200;
             LivingEntity victim = attacking ? friend.getLastHurtMob() : null;
             if (!(victim instanceof Enemy) && !(victim instanceof Player)) victim = null;
             for (LivingEntity e : new LivingEntity[] {friend.getLastHurtByMob(), victim}) {
-                if (e == null || mob.distanceToSqr(e) > SIGHT * SIGHT || NEVER_FIGHTS.contains(typeName(e))) continue;
+                if (target != null || e == null || mob.distanceToSqr(e) > SIGHT * SIGHT
+                        || NEVER_FIGHTS.contains(typeName(e)) || focus.shuns(e.getUUID(), now)
+                        || e instanceof Enemy && friend.distanceTo(e) > Focus.LEASH) continue;
                 target = e; // isFoe accepts her chosen target, so choose first and ask second
-                if (isFoe(e)) return;
-                target = null;
+                if (isFoe(e)) focus.chosen(now);
+                else target = null;
             }
         }
-        target = level().getEntitiesOfClass(LivingEntity.class, mob.getBoundingBox().inflate(SIGHT, 8, SIGHT),
-                        e -> isFoe(e) && mob.hasLineOfSight(e)).stream()
-                .min(Comparator.comparingDouble(mob::distanceToSqr)).orElse(null);
+        LivingEntity best = target;
+        Focus.Enemy bestSeen = target == null ? null : see(target, friend);
+        AABB around = mob.getBoundingBox().inflate(SIGHT, 8, SIGHT);
+        if (friend != null) around = around.minmax(friend.getBoundingBox().inflate(Focus.LEASH));
+        for (LivingEntity e : level().getEntitiesOfClass(LivingEntity.class, around, this::isFoe)) {
+            if (e == target || focus.shuns(e.getUUID(), now)) continue;
+            if (friend != null && e instanceof Enemy && friend.distanceTo(e) > Focus.LEASH) continue;
+            Focus.Enemy seen = see(e, friend);
+            if (!Focus.eligible(seen)) continue;
+            // Only the way out of a fight she is already in needs a clear reason.
+            if (best == null || best == target ? Focus.better(seen, bestSeen) : seen.pressesMoreThan(bestSeen)) {
+                best = e;
+                bestSeen = seen;
+            }
+        }
+        if (best != target) turnTo(best);
+    }
+
+    private void turnTo(LivingEntity enemy) {
+        if (enemy != target) focus.chosen(now);
+        target = enemy;
+    }
+
+    private Focus.Enemy see(LivingEntity e, Player friend) {
+        return new Focus.Enemy(mob.distanceTo(e), friend == null ? 0 : friend.distanceTo(e), menaces(e),
+                friend != null && friend.getLastHurtByMob() == e, mob.hasLineOfSight(e));
+    }
+
+    /**
+     * Whether this enemy is attacking the friend she is with: it is after them and close or in sight of
+     * them, or has just hurt them.
+     */
+    private boolean menaces(LivingEntity e) {
+        Player friend = e == null || bond.staying() ? null : friend();
+        if (friend == null) return false;
+        return friend.getLastHurtByMob() == e
+                || e instanceof Mob other && other.getTarget() == friend
+                && (friend.distanceTo(other) < Focus.CLOSING_IN || other.hasLineOfSight(friend));
+    }
+
+    /** Whether the fight with her target has led her, or the target, too far from her friend. */
+    private boolean strayed(Player friend) {
+        return mob.distanceTo(friend) > Focus.LEASH + 4 || friend.distanceTo(target) > Focus.LEASH + 4;
+    }
+
+    /** After a fruitless chase: back to her friend's side at once if she is far or cut off from them, say on another floor. */
+    private void returnTo(Player friend) {
+        if ((cutOff(friend) || mob.distanceTo(friend) > Focus.AT_HAND) && friend.onGround()) teleportTo(friend);
+    }
+
+    /** Her own leaps do not count: a difference in height matters only once she has landed. */
+    private boolean cutOff(Player friend) {
+        return mob.onGround() && Math.abs(friend.getY() - mob.getY()) > 2 || !mob.hasLineOfSight(friend);
+    }
+
+    /**
+     * A monster within reach of her friend while she is far off or cut off from them: she drops everything,
+     * a skill she is in the middle of too, and is at their side.
+     */
+    private void rescue() {
+        Player friend = bond.staying() ? null : friend();
+        // Not only while they stand on the ground: the very blows she is to save them from knock them off their feet.
+        if (friend == null || now < nextRescue || friend.fallDistance > 3 || friend.getAbilities().flying) return;
+        if (mob.distanceTo(friend) <= Focus.AT_HAND && !cutOff(friend)) return;
+        level().getEntitiesOfClass(LivingEntity.class, friend.getBoundingBox().inflate(Focus.REACH),
+                        e -> e instanceof Enemy && isFoe(e) && menaces(e)).stream()
+                .min(Comparator.comparingDouble(friend::distanceToSqr)).ifPresent(attacker -> {
+                    nextRescue = now + Focus.RESCUE_PAUSE;
+                    end();
+                    teleportTo(friend);
+                    turnTo(attacker);
+                });
+    }
+
+    private void teleportTo(Player friend) {
+        mob.getNavigation().stop();
+        mob.teleportTo(friend.getX(), friend.getY(), friend.getZ());
     }
 
     private void fight() {
@@ -373,11 +483,14 @@ final class HornetBrain {
             }
         } else if (!bond.staying()) {
             double d = mob.distanceTo(friend);
-            if (d > 24 && friend.onGround()) {
-                mob.getNavigation().stop();
-                mob.teleportTo(friend.getX(), friend.getY(), friend.getZ());
+            if (d <= 5) wayKnown = now;
+            if ((d > 24 || now - wayKnown > Focus.LOST) && friend.onGround()) {
+                wayKnown = now;
+                teleportTo(friend);
             } else if (d > 5 && now % 10 == 0) {
                 mob.getNavigation().moveTo(friend, d > 10 ? 1.5 : 1.1);
+                var path = mob.getNavigation().getPath();
+                if (path != null && path.canReach()) wayKnown = now;
             } else if (d < 3) {
                 mob.getNavigation().stop();
             }
@@ -400,8 +513,8 @@ final class HornetBrain {
         if (skill == Skill.NEEDOLIN) {
             target = null;
         } else if (target == null) {
-            target = foesWithin(mob.position(), 16).stream()
-                    .min(Comparator.comparingDouble(mob::distanceToSqr)).orElse(null);
+            turnTo(foesWithin(mob.position(), 16).stream()
+                    .min(Comparator.comparingDouble(mob::distanceToSqr)).orElse(null));
         }
         begin(skill);
     }

@@ -23,7 +23,7 @@ public final class SkillPlanner {
 
         // Reach enemies above her.
         if (up > 8 && s.onGround() && can.test(Skill.SILK_SOAR)) return Optional.of(Skill.SILK_SOAR);
-        if (s.lineOfSight() && d <= 16 && (up > 3 || d > 9) && can.test(Skill.CLAWLINE)) {
+        if (s.lineOfSight() && d <= 16 && (up > 2 && d > 3 || d > 9) && can.test(Skill.CLAWLINE)) {
             return Optional.of(Skill.CLAWLINE);
         }
         if (up > 1 && s.againstWall() && can.test(Skill.CLING_GRIP)) return Optional.of(Skill.CLING_GRIP);

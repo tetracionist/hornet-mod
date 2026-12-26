@@ -152,10 +152,11 @@ above your hotbar:
 ### Once she is your friend
 
 - **She follows you.** She walks after you when you are more than 5 blocks away, steps up full blocks,
-  swims, and glides down drops. She cannot open doors. If you get more than 24 blocks away while she is not
-  fighting, she teleports to you as soon as you are standing on the ground.
+  swims, and glides down drops. She cannot open doors. If you get more than 24 blocks away, she teleports
+  to you as soon as you are standing on the ground.
 - **She joins your fights.** Besides the monsters she attacks anyway, she goes for whatever has just hurt
-  you, and for any monster or player you have hit in the last 10 seconds, if it is within 20 blocks of her.
+  you, and for any monster or player you have hit in the last 10 seconds, if it is within 20 blocks of her. Monsters
+  that are attacking you come before all others.
   Animals and villagers you hit are none of her business.
 - **Her health and silk are on screen if you have the client jar.** See
   [Her health and silk on screen](#her-health-and-silk-on-screen). Without it nothing shows them.
@@ -216,9 +217,17 @@ skill starts, and each skill also has its own cooldown, a few seconds for most. 
   Spectator mode, even if a Creative player hits her. Her attacks, area attacks included, damage only her
   current target and the monsters she would attack anyway. Villagers, animals, other players and the
   monsters she leaves alone are safe next to a fight unless one of them is her target.
-- **She sticks to a target.** She stays on a target until it is dead, more than 32 blocks from her or in
-  another dimension, or until her friend calls her off with an empty-hand click. A player who hit her is
-  let go after 30 seconds.
+- **Her friend comes first.** While she follows you, a monster that is attacking you comes before any other,
+  even if she cannot see it herself: she leaves another fight for it, and breaks off her song. She fights
+  only monsters within 20 blocks of you, and turns back from a chase that leads more than 24 blocks away.
+  If a monster gets within 5 blocks of you while she is more than 6 blocks off or cut off from you, she
+  teleports to your side at once, at most once every three seconds.
+- **Otherwise she sticks to a target.** She stays on it until it is dead, more than 32 blocks from her or in
+  another dimension, or until her friend calls her off with an empty-hand click. If she has neither hit it
+  nor come closer to it for four seconds she gives up on it and leaves it alone for five, or for one if it is
+  attacking you; if the chase has taken her more than 6 blocks from you or cut her off, say on another
+  floor, she teleports back to you. She also does so if she finds no way back to you for three seconds. A player who hit her is let go
+  after 30 seconds.
 - **Golems and wolves leave her alone.** They normally attack monsters on sight. With the mod they only go
   for her if she is already fighting them or, for a tamed wolf, its owner.
 - **Damage.** She takes no fall damage. Her attacks do half damage to players, who also keep the game's
@@ -466,7 +475,7 @@ NumPy.
 
 ### Tests
 
-There are four kinds, and CI runs all of them for every version.
+CI runs the first four of these for every version.
 
 - **Unit tests.** `src/test` covers the rules in `core`: the silk spool, cooldowns, trust, the choice of
   skill and the poses of the model. They run as part of `./gradlew build`, or alone with
@@ -491,7 +500,7 @@ There are four kinds, and CI runs all of them for every version.
   `./gradlew build -Pmc=<version>`. It checks that the jar's metadata is valid and says `hornet-client`,
   for game clients only; that the one nested jar it names is in it and is, byte for byte, the server jar of
   the same build, which is the jar the production check boots; that it holds no model or texture files;
-  and that neither jar holds anything of the self-test, the unit tests or the client test. It starts no
+  and that neither jar holds anything of the self-test, the unit tests, the client test or the fortress test. It starts no
   game, so it cannot tell whether a game loads the jar. The script needs `python3`.
 - **Client test.** `scripts/client-test.sh <version>`, for Minecraft 26.1 and later, starts a real game
   client with both mods and the test in `client/src/clientTest`. The test opens a single-player world,
@@ -502,6 +511,14 @@ There are four kinds, and CI runs all of them for every version.
   `client/build/client-test/screenshots`, shows the panel alone. The game needs a screen and OpenGL; on a
   machine without them the script starts its own invisible screen if `xvfb` and Mesa's software renderer
   are installed (`apt-get install xvfb libgl1-mesa-dri libegl1 libglx-mesa0`). CI does not run it yet.
+- **Fortress test.** `scripts/fortress-test.sh <version>`, for Minecraft 26.4 and later, shows how well she
+  protects her friend. In a real game client (`client/src/fortressTest`), a player in iron armour who can be
+  hurt and never fights back walks through a Nether fortress to its blaze spawner, stands there for twenty
+  seconds and walks back. The run passes if they get back alive. It is done in four worlds; `SEEDS="1 7"`
+  picks others, `ALONE=1` leaves Hornet out for comparison, and `FILM=1` makes a video of each run with
+  `ffmpeg`. Monsters spawn at random, so a single run proves little either way. The `FORTRESS` lines in
+  `client/build/fortress-test/seed-<seed>/output.txt` tell who attacked whom and when. It needs the same
+  screen as the client test, and CI does not run it.
 
 Running the self-test or the production check accepts the [Minecraft EULA](https://aka.ms/MinecraftEULA)
 for its throwaway server.
