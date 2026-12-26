@@ -196,7 +196,7 @@ skill starts, and each skill also has its own cooldown, a few seconds for most. 
 | Drifter's Cloak | Movement | 0 | Glides instead of dropping. She does this by herself whenever she has fallen more than two blocks, except during her diving attacks. |
 | Faydown Cloak | Movement | 0 | Jumps, then jumps again in mid-air, towards an enemy a few blocks above her. |
 | Clawline | Movement | 1 | Throws a line to an enemy she can see, up to 16 blocks away, and reels herself in, striking as she arrives. The strike adds 1 silk when it lands. Used for enemies that are far off or high up. |
-| Silk Soar | Movement | 0 | Gathers herself for half a second, then shoots straight up. Used from the ground when the enemy is more than 6 blocks above her. |
+| Silk Soar | Movement | 0 | Gathers herself for half a second, then shoots straight up. Used from the ground when the enemy is more than 8 blocks above her. |
 | Silkspear | Silk | 4 | Throws a spear of silk in a straight line about 9 blocks long. Every enemy on the line is damaged and knocked back. |
 | Thread Storm | Silk | 4 | Stays in place and hits every enemy within 4 blocks five times in just over a second. Used when two or more enemies are close. |
 | Cross Stitch | Silk | 4 | Holds a guard stance for up to a second. An attack that lands on her during it does no damage, and she answers with a heavy cut to every enemy within 5 blocks. Used when a nearby enemy is about to strike. |
