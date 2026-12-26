@@ -413,6 +413,10 @@ Push a tag that starts with `v`, for example `v1.1.0`. The workflow in `.github/
 
 A tag with a hyphen in it, such as `v1.1.0-pre1`, is published as a pre-release.
 
+You can also make the release by hand on GitHub's website: draft a new release, type the new tag and let
+GitHub create it when you publish. That starts the same workflow, which then adds the jars and the pack to
+the release you made instead of creating one.
+
 The same build and checks, without the release, run on every push to a branch and on pull requests from
 forks. Their jars and packs are kept as workflow artifacts.
 
