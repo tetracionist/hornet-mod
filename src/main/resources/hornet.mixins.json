@@ -1,0 +1,9 @@
+{
+  "required": true,
+  "package": "dev.hornet.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": ["MobMixin"],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

@@ -18,8 +18,32 @@ base { archivesName = 'hornet' }
 
 repositories { mavenCentral() }
 
-// Compiling against the server alone guarantees that no client code creeps in.
-loom { serverOnlyMinecraftJar() }
+sourceSets {
+    // One copy of Compat per group of Minecraft versions; see versions.json.
+    main.java.srcDir "src/compat/${target.compat}"
+    // The self-test mod. Only scripts/smoke-test.sh loads it; it is never part of the released jar.
+    smoke {
+        compileClasspath += main.output + main.compileClasspath
+        runtimeClasspath += main.output + main.runtimeClasspath
+    }
+}
+
+loom {
+    // Compiling against the server alone guarantees that no client code creeps in.
+    serverOnlyMinecraftJar()
+    mods {
+        hornet { sourceSet sourceSets.main }
+        'hornet-smoke' { sourceSet sourceSets.smoke }
+    }
+    runs {
+        smoke {
+            server()
+            source sourceSets.smoke
+            runDir 'build/smoke'
+            vmArg '-Xmx1G'
+        }
+    }
+}
 
 dependencies {
     minecraft "com.mojang:minecraft:$mc"
@@ -30,8 +54,6 @@ dependencies {
     testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.11.4'
 }
-
-sourceSets.main.java.srcDir "src/compat/${target.compat}"
 
 tasks.withType(JavaCompile).configureEach { options.release = target.java }
 

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "id": "hornet-smoke",
+  "version": "1",
+  "name": "Hornet self-test",
+  "description": "Only loaded by scripts/smoke-test.sh. Never shipped.",
+  "entrypoints": {
+    "main": ["dev.hornet.SmokeTest"]
+  },
+  "depends": {
+    "hornet": "*"
+  }
+}

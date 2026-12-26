@@ -9,6 +9,7 @@ import dev.hornet.core.SkillPlanner;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.UUID;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
@@ -16,16 +17,18 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.DamageTypeTags;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.NeutralMob;
 import net.minecraft.world.entity.OwnableEntity;
 import net.minecraft.world.entity.monster.Creeper;
 import net.minecraft.world.entity.monster.Enemy;
@@ -52,25 +55,32 @@ final class HornetBrain {
     private LivingEntity grudge;
     private long grudgeUntil;
 
+    private UUID lastClicker;
+    private long lastClick;
+
     private Skill cast;
     private int castTick;
     private Vec3 castDir = Vec3.ZERO;
     private boolean parried;
     private final List<LivingEntity> struck = new ArrayList<>();
-    private final List<Vec3> marks = new ArrayList<>();
+    private final List<Vec3> nails = new ArrayList<>();
 
     HornetBrain(Mob mob) {
         this.mob = mob;
         HornetMod.Saved saved = mob.getAttachedOrThrow(HornetMod.SAVED);
         this.bond = saved.bond();
         this.spool = new SilkSpool(saved.silk());
-        // Replace the skeleton's own AI; navigation and look control keep working.
+        // Replace the skeleton's own behaviour; its navigation and look control keep working.
         mob.removeAllGoals(goal -> true);
-        mob.setTarget(null);
+        mob.getNavigation().setCanFloat(true);
     }
 
     Bond bond() {
         return bond;
+    }
+
+    Skill casting() {
+        return cast;
     }
 
     private ServerLevel level() {
@@ -83,17 +93,24 @@ final class HornetBrain {
 
     // ---------------------------------------------------------------- friendship
 
+    /**
+     * Some versions send two packets for one click, so a repeat within two ticks is swallowed. Holding
+     * the button repeats every four ticks and still works.
+     */
     InteractionResult interact(ServerPlayer player) {
         ItemStack held = player.getItemInHand(InteractionHand.MAIN_HAND);
-        if (held.is(Items.STRING)) return offerSilk(player, held);
-        if (bond.isFriend(player.getUUID()) && held.isEmpty()) {
-            bond = bond.withStaying(!bond.staying());
-            save();
-            mob.getNavigation().stop();
-            tell(player, bond.staying() ? "Hornet will wait here." : "Hornet follows you.");
-            return InteractionResult.SUCCESS;
-        }
-        return InteractionResult.PASS;
+        boolean silk = held.is(Items.STRING);
+        if (!silk && !(held.isEmpty() && bond.isFriend(player.getUUID()))) return InteractionResult.PASS;
+        if (player.getUUID().equals(lastClicker) && now - lastClick <= 2) return InteractionResult.SUCCESS;
+        lastClicker = player.getUUID();
+        lastClick = now;
+        if (silk) return offerSilk(player, held);
+
+        bond = bond.withStaying(!bond.staying());
+        save();
+        mob.getNavigation().stop();
+        tell(player, bond.staying() ? "Hornet will wait here." : "Hornet follows you.");
+        return InteractionResult.SUCCESS;
     }
 
     private InteractionResult offerSilk(ServerPlayer player, ItemStack silk) {
@@ -112,6 +129,7 @@ final class HornetBrain {
             }
             int needed = HornetMod.config.silkToBefriend();
             bond = bond.offerSilk(player.getUUID(), needed);
+            mob.setPersistenceRequired();
             if (bond.isFriend(player.getUUID())) {
                 grudge = null;
                 target = null;
@@ -124,16 +142,22 @@ final class HornetBrain {
         if (!player.getAbilities().instabuild) silk.shrink(1);
         save();
         particles(ParticleTypes.HAPPY_VILLAGER, chest(), 6, 0.4);
-        sound(SoundEvents.WOOL_PLACE, 1, 1.4f);
+        sound(Sfx.SILK, 1, 1.4f);
         return InteractionResult.SUCCESS;
     }
 
     private static void tell(ServerPlayer player, String text) {
-        player.displayClientMessage(Component.literal(text).withStyle(ChatFormatting.RED), true);
+        Compat.tell(player, Component.literal(text).withStyle(ChatFormatting.RED));
     }
 
-    private LivingEntity friend() {
+    /** Her friend, if they are online and in this dimension. */
+    private Player friend() {
         return bond.friend().map(id -> level().getPlayerByUUID(id)).orElse(null);
+    }
+
+    void died() {
+        bond.friend().map(id -> level().getServer().getPlayerList().getPlayer(id)).ifPresent(friend ->
+                friend.sendSystemMessage(Component.literal("Hornet has fallen.").withStyle(ChatFormatting.RED)));
     }
 
     // ---------------------------------------------------------------- damage
@@ -149,7 +173,7 @@ final class HornetBrain {
             castTick = 0;
             struck.clear();
             struck.add(attacker);
-            sound(SoundEvents.SHIELD_BLOCK, 1, 1.6f);
+            sound(Sfx.PARRY, 1, 1.6f);
             return false;
         }
         if (parried) return false;
@@ -164,20 +188,33 @@ final class HornetBrain {
         return true;
     }
 
-    /** Whom her attacks may hit. Bystanders, her friend and other people's pets are never harmed. */
+    /** Whether she is in a fight with this mob or its owner. Creatures that are not monsters need that to attack her. */
+    boolean isFighting(Mob other) {
+        if (other == target) return true;
+        LivingEntity owner = other instanceof OwnableEntity pet ? pet.getOwner() : null;
+        return owner != null && (owner == target || owner == grudge);
+    }
+
+    /** Whom her attacks may hit. Bystanders, her friend and her friend's pets are never harmed. */
     private boolean isFoe(LivingEntity e) {
         if (e == mob || !e.isAlive() || bond.isFriend(e.getUUID()) || HornetMod.isHornet(e)) return false;
-        if (e instanceof Player p && (p.isCreative() || p.isSpectator())) return false;
-        if (e instanceof OwnableEntity pet && friend() != null && pet.getOwner() == friend()) return false;
+        if (e instanceof Player player && (player.isCreative() || player.isSpectator())) return false;
+        Player friend = friend();
+        if (friend != null && e instanceof OwnableEntity pet && pet.getOwner() == friend) return false;
         return e == target || e instanceof Enemy;
     }
 
     private boolean hit(LivingEntity victim, float damage, double knock) {
         if (!isFoe(victim)) return false;
-        victim.invulnerableTime = 0;
-        boolean hurt = Compat.hurt(level(), victim, level().damageSources().mobAttack(mob), damage);
-        if (hurt && knock > 0) victim.knockback(knock, mob.getX() - victim.getX(), mob.getZ() - victim.getZ());
-        return hurt;
+        if (victim instanceof Player) damage /= 2;
+        DamageSource source = level().damageSources().mobAttack(mob);
+        if (!Compat.hurt(level(), victim, source, damage)) return false;
+        if (knock > 0) {
+            Compat.knockback(victim, knock, mob.getX() - victim.getX(), mob.getZ() - victim.getZ(), source, damage);
+        }
+        Player friend = friend();
+        if (friend != null) Compat.credit(victim, friend);
+        return true;
     }
 
     private List<LivingEntity> foesWithin(Vec3 centre, double radius) {
@@ -191,6 +228,8 @@ final class HornetBrain {
         now++;
         int before = spool.silk();
         spool.tick();
+        if (now % 20 == 0) upkeep();
+        if (mob.isInWater() && mob.getFluidHeight(FluidTags.WATER) > 0.4) mob.getJumpControl().jump();
 
         if (cast != null) {
             runCast();
@@ -199,7 +238,7 @@ final class HornetBrain {
             if (target != null) fight();
             else rest();
         }
-        // Drifter's Cloak: she floats down instead of dropping, unless diving or launching.
+        // Drifter's Cloak: a long fall becomes a glide, unless she is diving on purpose.
         Vec3 v = mob.getDeltaMovement();
         boolean diving = cast == Skill.DOWN_STRIKE || cast == Skill.SHARPDART;
         if (!mob.onGround() && !diving && v.y < -0.18 && mob.fallDistance > 2) {
@@ -209,8 +248,17 @@ final class HornetBrain {
         if (spool.silk() != before) save();
     }
 
+    /** The game hands a skeleton its melee behaviour back whenever its equipment changes, and armour wears out. */
+    private void upkeep() {
+        mob.removeAllGoals(goal -> true);
+        for (EquipmentSlot slot : new EquipmentSlot[] {EquipmentSlot.CHEST, EquipmentSlot.LEGS}) {
+            ItemStack worn = mob.getItemBySlot(slot);
+            if (worn.isDamaged()) worn.setDamageValue(0);
+        }
+    }
+
     private void pickTarget() {
-        if (grudge != null && now >= grudgeUntil) {
+        if (grudge != null && (now >= grudgeUntil || !grudge.isAlive())) {
             if (target == grudge) target = null;
             grudge = null;
         }
@@ -219,12 +267,13 @@ final class HornetBrain {
         }
         if (target != null || now % 10 != 0) return;
 
-        if (friend() instanceof LivingEntity friend && !bond.staying()) {
-            // Fight whatever her friend is fighting, players included.
-            for (LivingEntity e : new LivingEntity[] {friend.getLastHurtByMob(), friend.getLastHurtMob()}) {
-                if (e == null || !e.isAlive() || e == mob || mob.distanceToSqr(e) > SIGHT * SIGHT) continue;
-                if (e instanceof OwnableEntity pet && pet.getOwner() == friend) continue;
-                target = e;
+        Player friend = friend();
+        if (friend != null && !bond.staying()) {
+            // Fight whoever her friend is fighting, players included.
+            boolean attacking = friend.tickCount - friend.getLastHurtMobTimestamp() < 200;
+            for (LivingEntity e : new LivingEntity[] {friend.getLastHurtByMob(), attacking ? friend.getLastHurtMob() : null}) {
+                if (e == null || mob.distanceToSqr(e) > SIGHT * SIGHT) continue;
+                target = e; // isFoe accepts her chosen target, so choose first and ask second
                 if (isFoe(e)) return;
                 target = null;
             }
@@ -234,10 +283,10 @@ final class HornetBrain {
                 .min(Comparator.comparingDouble(mob::distanceToSqr)).orElse(null);
     }
 
-    /** Neutral monsters such as endermen are left alone until they threaten someone she protects. */
+    /** Neutral monsters such as endermen are left alone until they threaten her or her friend. */
     private boolean provoked(LivingEntity e) {
-        if (!(e instanceof net.minecraft.world.entity.NeutralMob)) return true;
-        LivingEntity theirs = e instanceof Mob m ? m.getTarget() : null;
+        if (!(e instanceof NeutralMob)) return true;
+        LivingEntity theirs = e instanceof Mob other ? other.getTarget() : null;
         return theirs != null && (theirs == mob || theirs == friend());
     }
 
@@ -245,8 +294,8 @@ final class HornetBrain {
         mob.setAggressive(true);
         mob.getLookControl().setLookAt(target, 60, 60);
         double distance = mob.distanceTo(target);
-        boolean threatened = target.swinging || target instanceof Creeper c && c.getSwellDir() > 0
-                || target instanceof Mob m && m.getTarget() == mob;
+        boolean threatened = Compat.isSwinging(target) || target instanceof Creeper creeper && creeper.getSwellDir() > 0
+                || target instanceof Mob other && other.getTarget() == mob;
         Situation s = new Situation(distance, target.getY() - mob.getY(), mob.onGround(), mob.horizontalCollision,
                 mob.hasLineOfSight(target), threatened, foesWithin(mob.position(), 6).size(),
                 mob.getHealth() / mob.getMaxHealth());
@@ -254,17 +303,15 @@ final class HornetBrain {
             spool.spend(k.silkCost);
             begin(k);
         });
-        if (cast == null && distance > 2.2) {
-            if (now % 5 == 0) mob.getNavigation().moveTo(target, 1.4);
-        }
+        if (cast == null && distance > 2.2 && now % 5 == 0) mob.getNavigation().moveTo(target, 1.4);
     }
 
     private void rest() {
         mob.setAggressive(false);
-        LivingEntity friend = friend();
+        Player friend = friend();
         if (friend == null) {
             if (bond.friend().isEmpty() && now % 160 == 0) {
-                Vec3 to = mob.position().add(level().random.nextInt(17) - 8, 0, level().random.nextInt(17) - 8);
+                Vec3 to = mob.position().add(mob.getRandom().nextInt(17) - 8, 0, mob.getRandom().nextInt(17) - 8);
                 mob.getNavigation().moveTo(to.x, to.y, to.z, 0.9);
             }
         } else if (!bond.staying()) {
@@ -278,8 +325,10 @@ final class HornetBrain {
                 mob.getNavigation().stop();
             }
         }
-        if (mob.getHealth() < mob.getMaxHealth() * 0.6 && spool.silk() < SilkSpool.MAX && now % 60 == 0) spool.gain(1);
-        if (mob.getHealth() < mob.getMaxHealth() * 0.6 && spool.spend(Skill.BIND.silkCost)) {
+        // Out of a fight she gathers silk and binds her wounds.
+        boolean wounded = mob.getHealth() < mob.getMaxHealth() * 0.6;
+        if (wounded && now % 60 == 0) spool.gain(1);
+        if (wounded && spool.spend(Skill.BIND.silkCost)) {
             begin(Skill.BIND);
         } else if (mob.onGround() && mob.getNavigation().isDone() && now % 200 == 0
                 && cooldowns.ready(Skill.NEEDOLIN, now)) {
@@ -291,7 +340,9 @@ final class HornetBrain {
 
     /** Used by /hornet skill: ignores silk and cooldowns. */
     void force(Skill skill) {
-        if (target == null) {
+        if (skill == Skill.NEEDOLIN) {
+            target = null;
+        } else if (target == null) {
             target = foesWithin(mob.position(), 16).stream()
                     .min(Comparator.comparingDouble(mob::distanceToSqr)).orElse(null);
         }
@@ -303,7 +354,7 @@ final class HornetBrain {
         castTick = 0;
         parried = false;
         struck.clear();
-        marks.clear();
+        nails.clear();
         castDir = target != null ? target.getBoundingBox().getCenter().subtract(chest()).normalize()
                 : mob.getLookAngle();
         cooldowns.start(skill, now);
@@ -329,7 +380,7 @@ final class HornetBrain {
             case SWIFT_STEP -> {
                 push(flat(castDir).scale(0.9).add(0, mob.getDeltaMovement().y, 0));
                 particles(ParticleTypes.CLOUD, mob.position().add(0, 0.3, 0), 2, 0.1);
-                if (t == 0) sound(SoundEvents.PHANTOM_FLAP, 1, 1.6f);
+                if (t == 0) sound(Sfx.CLOAK, 1, 1.6f);
             }
             case CLING_GRIP -> {
                 if (!mob.horizontalCollision && t > 2) {
@@ -350,16 +401,16 @@ final class HornetBrain {
                 if (t == 0 || t == 8) {
                     push(flat(castDir).scale(0.35).add(0, 0.75, 0));
                     particles(ParticleTypes.CLOUD, mob.position(), 10, 0.3);
-                    sound(SoundEvents.PHANTOM_FLAP, 1, 1.2f);
+                    sound(Sfx.CLOAK, 1, 1.2f);
                 }
             }
             case CLAWLINE -> clawline(t);
             case SILK_SOAR -> {
                 if (t < 10) {
-                    push(new Vec3(0, 0, 0));
+                    push(Vec3.ZERO);
                     particles(ParticleTypes.END_ROD, mob.position(), 4, 0.4);
                 } else if (t < 22) {
-                    if (t == 10) sound(SoundEvents.FIREWORK_ROCKET_LAUNCH, 1, 1.2f);
+                    if (t == 10) sound(Sfx.SOAR, 1, 1.2f);
                     push(new Vec3(0, 1.3, 0));
                     line(mob.position(), mob.position().add(0, -2, 0), ParticleTypes.END_ROD);
                 } else {
@@ -371,16 +422,16 @@ final class HornetBrain {
                     Vec3 from = chest();
                     Vec3 to = from.add(castDir.scale(9));
                     line(from, to, ParticleTypes.END_ROD);
-                    sound(SoundEvents.TRIDENT_THROW.value(), 1, 1.4f);
-                    mob.swing(InteractionHand.MAIN_HAND, true);
+                    sound(Sfx.THROW, 1, 1.4f);
+                    Compat.swing(mob);
                     for (LivingEntity e : foesAlong(from, to, 0.7)) hit(e, 14, 0.8);
                 }
             }
             case THREAD_STORM -> {
-                push(new Vec3(0, 0, 0));
+                push(new Vec3(0, Math.min(0, mob.getDeltaMovement().y), 0));
                 ring(chest(), 4, t);
                 if (t % 5 == 0) {
-                    sound(SoundEvents.PLAYER_ATTACK_SWEEP, 1, 1.5f);
+                    sound(Sfx.SLASH, 1, 1.5f);
                     for (LivingEntity e : foesWithin(chest(), 4)) hit(e, 4, 0);
                 }
             }
@@ -388,7 +439,7 @@ final class HornetBrain {
             case SHARPDART -> {
                 push(castDir.scale(1.2));
                 particles(ParticleTypes.END_ROD, chest(), 4, 0.1);
-                if (t == 0) sound(SoundEvents.TRIDENT_THROW.value(), 1, 1.8f);
+                if (t == 0) sound(Sfx.THROW, 1, 1.8f);
                 for (LivingEntity e : foesWithin(chest(), 1.8)) {
                     if (!struck.contains(e) && struck.add(e)) hit(e, 11, 0.3);
                 }
@@ -399,11 +450,11 @@ final class HornetBrain {
             case BIND -> {
                 push(new Vec3(0, Math.min(0, mob.getDeltaMovement().y), 0));
                 ring(chest(), 1.2, t);
-                if (t == 0) sound(SoundEvents.WOOL_PLACE, 1, 0.8f);
+                if (t == 0) sound(Sfx.SILK, 1, 0.8f);
                 if (t == 16) {
                     mob.heal(mob.getMaxHealth() * 0.4f);
                     particles(ParticleTypes.HEART, chest(), 6, 0.5);
-                    sound(SoundEvents.BEACON_POWER_SELECT, 0.6f, 1.8f);
+                    sound(Sfx.MEND, 0.6f, 1.8f);
                 }
             }
             case NEEDOLIN -> needolin(t);
@@ -412,10 +463,9 @@ final class HornetBrain {
     }
 
     private void slash(double reach, float damage, double knock) {
-        mob.swing(InteractionHand.MAIN_HAND, true);
-        sound(SoundEvents.PLAYER_ATTACK_SWEEP, 1, 1.2f);
-        Vec3 at = chest().add(castDir.scale(1.2));
-        particles(ParticleTypes.SWEEP_ATTACK, at, 1, 0);
+        Compat.swing(mob);
+        sound(Sfx.SLASH, 1, 1.2f);
+        particles(ParticleTypes.SWEEP_ATTACK, chest().add(castDir.scale(1.2)), 1, 0);
         boolean landed = false;
         for (LivingEntity e : foesWithin(chest(), reach)) {
             Vec3 to = e.getBoundingBox().getCenter().subtract(chest()).normalize();
@@ -425,13 +475,13 @@ final class HornetBrain {
     }
 
     private void needleStrike(int t) {
-        push(new Vec3(0, mob.getDeltaMovement().y, 0));
+        push(new Vec3(0, Math.min(0, mob.getDeltaMovement().y), 0));
         if (t < 14) {
             particles(ParticleTypes.CRIT, chest(), 3, 0.5);
         } else if (t == 14) {
             if (target != null) castDir = target.getBoundingBox().getCenter().subtract(chest()).normalize();
             slash(4, SLASH * 2.5f, 1);
-            sound(SoundEvents.PLAYER_ATTACK_CRIT, 1, 0.8f);
+            sound(Sfx.CRIT, 1, 0.8f);
         }
     }
 
@@ -443,22 +493,22 @@ final class HornetBrain {
             end();
             return;
         }
-        Vec3 v = mob.getDeltaMovement();
-        if (v.y > 0.1) return;
+        if (mob.getDeltaMovement().y > 0.1) return;
         Vec3 aim = target == null ? Vec3.ZERO : flat(target.position().subtract(mob.position())).scale(0.3);
         push(new Vec3(aim.x, -0.8, aim.z));
         particles(ParticleTypes.CRIT, mob.position(), 2, 0.1);
         for (LivingEntity e : foesWithin(mob.position(), 1.2)) {
             if (hit(e, SLASH, 0)) {
                 spool.gain(1);
-                mob.swing(InteractionHand.MAIN_HAND, true);
-                sound(SoundEvents.PLAYER_ATTACK_STRONG, 1, 1.5f);
+                Compat.swing(mob);
+                sound(Sfx.STRIKE, 1, 1.5f);
                 push(new Vec3(0, 0.6, 0));
                 return;
             }
         }
     }
 
+    /** Throws a line to the enemy and reels herself in. Without an enemy it is a plain lunge. */
     private void clawline(int t) {
         if (target == null) {
             if (t == 0) line(chest(), chest().add(castDir.scale(8)), ParticleTypes.CRIT);
@@ -468,7 +518,7 @@ final class HornetBrain {
         }
         Vec3 to = target.getBoundingBox().getCenter().subtract(chest());
         line(chest(), target.getBoundingBox().getCenter(), ParticleTypes.CRIT);
-        if (t == 0) sound(SoundEvents.FISHING_BOBBER_THROW, 1, 0.8f);
+        if (t == 0) sound(Sfx.LINE, 1, 0.8f);
         if (t < 3) return;
         if (to.length() < 2) {
             if (hit(target, SLASH, 0.2)) spool.gain(1);
@@ -495,7 +545,7 @@ final class HornetBrain {
                 line(c.add(1.5, 1.5, 1.5), c.add(-1.5, -1.5, -1.5), ParticleTypes.END_ROD);
                 hit(e, 18, 0.6);
             }
-            sound(SoundEvents.PLAYER_ATTACK_CRIT, 1, 1.4f);
+            sound(Sfx.CRIT, 1, 1.4f);
         }
         if (t >= 8) end();
     }
@@ -507,27 +557,27 @@ final class HornetBrain {
             return;
         }
         if ((t - 8) % 3 != 0) return;
-        // Mix aimed and scattered bursts so a crowd is covered without every rune landing.
+        // Mix aimed and scattered bursts, so a crowd is covered without every rune landing.
+        var random = mob.getRandom();
         List<LivingEntity> foes = foesWithin(chest(), 7);
-        Vec3 at = !foes.isEmpty() && level().random.nextInt(3) > 0
-                ? foes.get(level().random.nextInt(foes.size())).getBoundingBox().getCenter()
-                : chest().add(level().random.nextGaussian() * 3, level().random.nextDouble(),
-                        level().random.nextGaussian() * 3);
+        Vec3 at = !foes.isEmpty() && random.nextInt(3) > 0
+                ? foes.get(random.nextInt(foes.size())).getBoundingBox().getCenter()
+                : chest().add(random.nextGaussian() * 3, random.nextDouble(), random.nextGaussian() * 3);
         particles(ParticleTypes.EXPLOSION, at, 1, 0);
         particles(ParticleTypes.END_ROD, at, 12, 0.6);
-        sound(SoundEvents.AMETHYST_BLOCK_BREAK, 1.2f, 0.7f);
+        sound(Sfx.RUNE, 1.2f, 0.7f);
         for (LivingEntity e : foesWithin(at, 2)) hit(e, 7, 0.2);
     }
 
     /** Three blades hang beside her, then home in one after another. */
     private void paleNails(int t) {
         if (t == 0) {
-            for (int i = -1; i <= 1; i++) marks.add(chest().add(i * 0.9, 1 + (i == 0 ? 0.5 : 0), 0));
-            sound(SoundEvents.AMETHYST_BLOCK_CHIME, 1.2f, 1.5f);
+            for (int i = -1; i <= 1; i++) nails.add(chest().add(i * 0.9, i == 0 ? 1.5 : 1, 0));
+            sound(Sfx.NAIL, 1.2f, 1.5f);
         }
         boolean flying = false;
-        for (int i = 0; i < marks.size(); i++) {
-            Vec3 nail = marks.get(i);
+        for (int i = 0; i < nails.size(); i++) {
+            Vec3 nail = nails.get(i);
             if (nail == null) continue;
             flying = true;
             if (t >= 12 + i * 6) {
@@ -538,10 +588,10 @@ final class HornetBrain {
                 if (!hits.isEmpty()) {
                     hit(hits.get(0), 7, 0.2);
                     particles(ParticleTypes.ENCHANTED_HIT, nail, 10, 0.2);
-                    marks.set(i, null);
+                    nails.set(i, null);
                     continue;
                 }
-                marks.set(i, nail);
+                nails.set(i, nail);
             }
             line(nail, nail.add(castDir.scale(0.6)), ParticleTypes.END_ROD);
         }
@@ -556,12 +606,13 @@ final class HornetBrain {
         }
         if (t % 8 != 0) return;
         float[] scale = {0.707f, 0.841f, 0.944f, 1.06f, 1.26f, 1.41f};
-        sound(SoundEvents.NOTE_BLOCK_HARP.value(), 1, scale[level().random.nextInt(scale.length)]);
+        sound(Sfx.NOTE, 1, scale[mob.getRandom().nextInt(scale.length)]);
         particles(ParticleTypes.NOTE, chest().add(0, 0.8, 0), 1, 0.3);
         if (t != 40) return;
-        for (LivingEntity e : foesWithin(chest(), 10)) if (e instanceof Mob m) m.setTarget(null);
-        if (friend() instanceof LivingEntity f && mob.distanceTo(f) < 10) {
-            f.addEffect(new MobEffectInstance(MobEffects.REGENERATION, 100, 0));
+        for (LivingEntity e : foesWithin(chest(), 10)) if (e instanceof Mob other) other.setTarget(null);
+        Player friend = friend();
+        if (friend != null && mob.distanceTo(friend) < 10) {
+            friend.addEffect(new MobEffectInstance(MobEffects.REGENERATION, 100, 0));
         }
     }
 
@@ -575,10 +626,10 @@ final class HornetBrain {
         return new Vec3(v.x, 0, v.z).normalize();
     }
 
+    /** Fall damage is cancelled in {@link #allowDamage}, so her leaps need no other protection. */
     private void push(Vec3 velocity) {
         mob.setDeltaMovement(velocity);
-        mob.hurtMarked = true;
-        mob.resetFallDistance();
+        Compat.syncVelocity(mob);
     }
 
     private List<LivingEntity> foesAlong(Vec3 from, Vec3 to, double width) {
@@ -605,7 +656,8 @@ final class HornetBrain {
         }
     }
 
-    private void sound(SoundEvent event, float volume, float pitch) {
+    private void sound(Sfx sfx, float volume, float pitch) {
+        SoundEvent event = SoundEvent.createVariableRangeEvent(Compat.id("minecraft", sfx.id));
         level().playSound(null, mob.getX(), mob.getY(), mob.getZ(), event, SoundSource.NEUTRAL, volume, pitch);
     }
 }

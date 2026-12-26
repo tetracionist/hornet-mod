@@ -1,67 +1,93 @@
 package dev.hornet;
 
+import java.util.function.BiPredicate;
+import java.util.function.Predicate;
+import net.fabricmc.fabric.api.entity.event.v1.EntitySleepEvents;
 import net.minecraft.commands.CommandSourceStack;
-import net.minecraft.commands.Commands;
-import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
-import net.minecraft.world.entity.ai.attributes.Attribute;
-import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.monster.Monster;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.DyedItemColor;
 
-/** Everything whose Minecraft API differs between supported versions. */
+/**
+ * Every call whose Minecraft API differs between versions. There is one copy of this class per group of
+ * versions; versions.json says which copy each version compiles. This copy starts at Minecraft 1.21.1.
+ */
 final class Compat {
-    static ResourceLocation id(String path) {
-        return ResourceLocation.fromNamespaceAndPath("hornet", path);
+    /** Spears exist from 1.21.11; before that she carries a sword. */
+    static final Item NEEDLE = Items.IRON_SWORD;
+
+    static ResourceLocation id(String namespace, String path) {
+        return ResourceLocation.fromNamespaceAndPath(namespace, path);
     }
 
-    static boolean isOperator(CommandSourceStack source) {
-        return source.hasPermission(Commands.LEVEL_GAMEMASTERS);
+    /** The check for /hornet: game masters (permission level 2) and above. */
+    static Predicate<CommandSourceStack> operatorsOnly() {
+        return source -> source.hasPermission(2);
     }
 
+    static Mob create(ServerLevel level, CompoundTag tag) {
+        return EntityType.loadEntityRecursive(tag, level, e -> e) instanceof Mob mob ? mob : null;
+    }
+
+    static DyedItemColor dye(int rgb) {
+        return new DyedItemColor(rgb, false);
+    }
+
+    /** Shows text above the player's hotbar. */
+    static void tell(ServerPlayer player, Component text) {
+        player.displayClientMessage(text, true);
+    }
+
+    /** Damages the victim even if it was hit a moment ago, so multi-hit skills land every hit. */
     static boolean hurt(ServerLevel level, LivingEntity victim, DamageSource source, float amount) {
+        victim.invulnerableTime = 0;
         return victim.hurt(source, amount);
     }
 
-    static Mob createHornetBody(ServerLevel level) {
-        CompoundTag tag = new CompoundTag();
-        tag.putString("id", "minecraft:wither_skeleton");
-        tag.putString("DeathLootTable", "minecraft:empty");
-        return EntityType.loadEntityRecursive(tag, level, e -> e) instanceof Mob m ? m : null;
+    static void knockback(LivingEntity victim, double strength, double x, double z, DamageSource source, float damage) {
+        victim.knockback(strength, x, z);
     }
 
-    static void dress(Mob mob) {
-        attribute(mob, Attributes.MAX_HEALTH, 60);
-        attribute(mob, Attributes.MOVEMENT_SPEED, 0.3);
-        attribute(mob, Attributes.SCALE, 0.75);
-        attribute(mob, Attributes.STEP_HEIGHT, 1);
-        attribute(mob, Attributes.FOLLOW_RANGE, 32);
-        ItemStack needle = new ItemStack(Items.IRON_SWORD);
-        needle.set(DataComponents.CUSTOM_NAME, Component.literal("Hornet's Needle"));
-        mob.setItemSlot(EquipmentSlot.MAINHAND, needle);
-        mob.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.SKELETON_SKULL));
-        mob.setItemSlot(EquipmentSlot.CHEST, red(Items.LEATHER_CHESTPLATE));
-        mob.setItemSlot(EquipmentSlot.LEGS, red(Items.LEATHER_LEGGINGS));
+    /** Makes the kill count as the player's, so it drops experience and player-only loot. */
+    static void credit(LivingEntity victim, Player player) {
+        victim.setLastHurtByPlayer(player);
     }
 
-    private static ItemStack red(Item item) {
-        ItemStack stack = new ItemStack(item);
-        stack.set(DataComponents.DYED_COLOR, new DyedItemColor(0xA3182B, false));
-        return stack;
+    static boolean isSwinging(LivingEntity entity) {
+        return entity.swinging;
     }
 
-    private static void attribute(Mob mob, net.minecraft.core.Holder<Attribute> attribute, double value) {
-        var instance = mob.getAttribute(attribute);
-        if (instance != null) instance.setBaseValue(value);
+    static void swing(LivingEntity entity) {
+        entity.swing(InteractionHand.MAIN_HAND, true);
+    }
+
+    /** Sends her new velocity to clients on the next tick. */
+    static void syncVelocity(Entity entity) {
+        entity.hurtMarked = true;
+    }
+
+    /** Lets a player sleep despite "monsters nearby" whenever the rule says so. */
+    static void allowSleepWhen(BiPredicate<Player, BlockPos> rule) {
+        EntitySleepEvents.ALLOW_NEARBY_MONSTERS.register((player, bed, vanillaAllows) ->
+                !vanillaAllows && rule.test(player, bed) ? InteractionResult.SUCCESS : InteractionResult.PASS);
+    }
+
+    static boolean preventsRest(Monster monster, Player player) {
+        return monster.isPreventingPlayerRest(player);
     }
 }

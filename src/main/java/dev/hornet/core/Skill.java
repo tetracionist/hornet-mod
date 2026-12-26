@@ -22,7 +22,7 @@ public enum Skill {
     PALE_NAILS(4, 140, 60),
     // Support
     BIND(9, 200, 24),
-    NEEDOLIN(0, 600, 80);
+    NEEDOLIN(0, 2400, 80);
 
     public final int silkCost;
     public final int cooldown;
