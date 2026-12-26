@@ -502,6 +502,12 @@ There are four kinds, and CI runs all of them for every version.
   `client/build/client-test/screenshots`, shows the panel alone. The game needs a screen and OpenGL; on a
   machine without them the script starts its own invisible screen if `xvfb` and Mesa's software renderer
   are installed (`apt-get install xvfb libgl1-mesa-dri libegl1 libglx-mesa0`). CI does not run it yet.
+- **Fortress run.** `scripts/fortress-run.sh <version>`, for Minecraft 26.1 and later, sends a survival
+  player and a Hornet through a generated nether fortress, from an outer bridge to a blaze spawner, and
+  films it to `client/build/fortress-run/fortress-run.mp4`. The player is a real game client whose keys a
+  script presses; Hornet decides for herself. She is shown in the costume, and the film has no sound. With
+  `--no-video` it only plays the run, which is quicker. It needs what the client test needs, and `ffmpeg`
+  for the film. Monsters are random, so a run can fail; the last lines say how it went.
 
 Running the self-test or the production check accepts the [Minecraft EULA](https://aka.ms/MinecraftEULA)
 for its throwaway server.

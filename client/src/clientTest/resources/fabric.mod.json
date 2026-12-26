@@ -3,10 +3,10 @@
   "id": "hornet-client-test",
   "version": "1",
   "name": "Hornet client test",
-  "description": "Only loaded by scripts/client-test.sh. Never shipped.",
+  "description": "Only loaded by scripts/client-test.sh and scripts/fortress-run.sh. Never shipped.",
   "environment": "client",
   "entrypoints": {
-    "fabric-client-gametest": ["dev.hornet.client.StatusClientTest"]
+    "fabric-client-gametest": ["dev.hornet.client.StatusClientTest", "dev.hornet.client.FortressRun"]
   },
   "depends": {
     "hornet-client": "*"

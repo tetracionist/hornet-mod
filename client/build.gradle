@@ -48,6 +48,17 @@ loom {
                 programArgs '--graphicsBackend', 'opengl', '--username', 'Tester'
                 vmArg '-Xmx2G'
             }
+            // The recorded trip through a nether fortress: scripts/fortress-run.sh.
+            fortressRun {
+                client()
+                source sourceSets.clientTest
+                runDir 'build/fortress-run'
+                property 'fabric.client.gametest', 'true'
+                property 'hornet.fortress', 'true'
+                property 'hornet.record', providers.gradleProperty('record').getOrElse('false')
+                programArgs '--graphicsBackend', 'opengl', '--username', 'Tester'
+                vmArg '-Xmx4G'
+            }
         }
     }
 }
