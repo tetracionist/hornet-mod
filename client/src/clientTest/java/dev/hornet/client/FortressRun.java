@@ -45,6 +45,8 @@ import org.slf4j.LoggerFactory;
 public final class FortressRun implements FabricClientGameTest {
     private static final Logger LOG = LoggerFactory.getLogger("hornet");
     private static final boolean RECORD = Boolean.getBoolean("hornet.record");
+    /** Films both of them with {@link FollowCamera} instead of through the player's own views. */
+    private static final boolean FOLLOW = Boolean.getBoolean("hornet.follow");
     private static final int SWORD = 0, BOW = 1, STRING = 2, POTION = 3, APPLE = 4;
     private static final int BLAZES = 6;
     private static final int TIME_LIMIT = 3600;
@@ -57,6 +59,7 @@ public final class FortressRun implements FabricClientGameTest {
     private int tick;
     private int frame;
     private int lastCut = -1000;
+    private int hornetId;
     private int quiet;
     private float yaw, pitch;
 
@@ -87,6 +90,7 @@ public final class FortressRun implements FabricClientGameTest {
             String result = run();
             String kills = server.computeOnServer(s -> FortressProbe.kills());
             LOG.info("FORTRESS kills {}", kills);
+            context.runOnClient(client -> FollowCamera.stop());
             LOG.info("FORTRESS RESULT {}", result);
         } catch (Throwable t) {
             LOG.error("FORTRESS RESULT failed: threw", t);
@@ -130,6 +134,7 @@ public final class FortressRun implements FabricClientGameTest {
             int hornet = server.computeOnServer(s -> StatusProbe.id());
             if (hornet < 0) return "failed: Hornet died";
             int blazes = server.computeOnServer(s -> FortressProbe.blazesKilled());
+            hornetId = hornet;
             boolean friends = friend;
             List<BlockPos> upcoming = List.copyOf(route.subList(leg, Math.min(route.size(), leg + 10)));
             if (context.computeOnClient(client -> strayed(client.player))
@@ -151,6 +156,7 @@ public final class FortressRun implements FabricClientGameTest {
                         .disableCounterPrefix().withSize(640, 360)
                         .withDestinationDir(FRAMES.resolveSibling("screenshots")));
             }
+            if (FOLLOW) wish.camera = CameraType.THIRD_PERSON_BACK;
             act(wish);
             if (blazes >= BLAZES && ++calm > 100) return "passed after " + tick / 20 + " seconds, " + rods() + " blaze rods";
         }
@@ -201,6 +207,7 @@ public final class FortressRun implements FabricClientGameTest {
             client.player.setXRot(pitch);
         });
         context.waitTick();
+        if (FOLLOW) context.runOnClient(client -> FollowCamera.tick(client.player, client.level.getEntity(hornetId)));
         quiet = wish.waiting ? quiet + 1 : 0;
         if (!RECORD || quiet > 50) return; // the film leaves out the long waits between the spawner's waves
         // Three frames for every two ticks of 1/20 second.

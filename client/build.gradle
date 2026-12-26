@@ -56,6 +56,7 @@ loom {
                 property 'fabric.client.gametest', 'true'
                 property 'hornet.fortress', 'true'
                 property 'hornet.record', providers.gradleProperty('record').getOrElse('false')
+                property 'hornet.follow', providers.gradleProperty('follow').getOrElse('false')
                 programArgs '--graphicsBackend', 'opengl', '--username', 'Tester'
                 vmArg '-Xmx4G'
             }

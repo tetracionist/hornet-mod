@@ -8,6 +8,7 @@
   "entrypoints": {
     "fabric-client-gametest": ["dev.hornet.client.StatusClientTest", "dev.hornet.client.FortressRun"]
   },
+  "mixins": ["hornet-client-test.mixins.json"],
   "depends": {
     "hornet-client": "*"
   }

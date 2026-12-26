@@ -4,6 +4,7 @@
 # (client/src/clientTest, FortressRun); Hornet decides for herself.
 #
 #   scripts/fortress-run.sh 26.1.2             films it: client/build/fortress-run/fortress-run.mp4
+#   scripts/fortress-run.sh 26.1.2 --follow    films it with a camera that keeps both of them in the picture
 #   scripts/fortress-run.sh 26.1.2 --no-video  only plays it, which is much quicker
 #
 # For Minecraft 26.1 and later. It needs what scripts/client-test.sh needs, and ffmpeg for the film. The
@@ -14,7 +15,14 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 mc=$1
 record=true
-[ "${2:-}" = --no-video ] && record=false
+follow=false
+for option in "${@:2}"; do
+    case $option in
+        --no-video) record=false ;;
+        --follow) follow=true ;;
+        *) echo "Unknown option $option"; exit 2 ;;
+    esac
+done
 run=client/build/fortress-run
 rm -rf "$run"
 mkdir -p "$run/config"
@@ -32,7 +40,7 @@ screen=()
 if [ -z "${DISPLAY:-}" ]; then
     screen=(xvfb-run -a -s "-screen 0 1280x720x24")
 fi
-${screen[@]+"${screen[@]}"} timeout -k 30 "${FORTRESS_TIMEOUT:-3600}" ./gradlew :client:runFortressRun -Pmc="$mc" -Precord="$record" > "$log" 2>&1 &
+${screen[@]+"${screen[@]}"} timeout -k 30 "${FORTRESS_TIMEOUT:-3600}" ./gradlew :client:runFortressRun -Pmc="$mc" -Precord="$record" -Pfollow="$follow" > "$log" 2>&1 &
 gradle=$!
 tail -n +1 -f --pid="$gradle" "$log" | grep --line-buffered FORTRESS | sed -u 's/^.*FORTRESS/FORTRESS/' || true
 wait "$gradle" || true

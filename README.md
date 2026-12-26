@@ -506,6 +506,7 @@ There are four kinds, and CI runs all of them for every version.
   player and a Hornet through a generated nether fortress, from an outer bridge to a blaze spawner, and
   films it to `client/build/fortress-run/fortress-run.mp4`. The player is a real game client whose keys a
   script presses; Hornet decides for herself. She is shown in the costume, and the film has no sound. With
+  `--follow` the camera keeps both of them in the picture instead of showing the player's own view. With
   `--no-video` it only plays the run, which is quicker. It needs what the client test needs, and `ffmpeg`
   for the film. Monsters are random, so a run can fail; the last lines say how it went.
 
