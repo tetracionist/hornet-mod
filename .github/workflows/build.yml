@@ -71,6 +71,9 @@ jobs:
           distribution: temurin
           java-version: 25
       - uses: gradle/actions/setup-gradle@v6
+      # GitHub now and then refuses the wrapper its download of Gradle; that should not fail the build.
+      - name: Fetch Gradle
+        run: for attempt in 1 2 3 4 5; do ./gradlew --version && exit 0; sleep $((attempt * 10)); done; exit 1
       # A release jar carries the release's version and the address its resource pack will be published
       # at, so that servers can offer the pack to players.
       - name: Use the release's version and pack address
