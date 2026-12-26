@@ -64,6 +64,7 @@ final class HornetBrain {
     private LivingEntity target;
     private final Focus focus = new Focus();
     private long nextLook;
+    private long nextRescue;
     /** The player she is angry with, and until when. */
     private LivingEntity grudge;
     private long grudgeUntil;
@@ -300,6 +301,7 @@ final class HornetBrain {
         }
         if (mob.isInWater() && mob.getFluidHeight(FluidTags.WATER) > 0.4) mob.getJumpControl().jump();
 
+        if (now % 5 == 0) rescue();
         if (cast == Skill.NEEDOLIN) {
             // Her song calms the monsters around; only an attack on her friend makes her break it off.
             pickTarget();
@@ -347,6 +349,7 @@ final class HornetBrain {
         if (target != null && target != grudge) {
             if (friend != null && target instanceof Enemy && strayed(friend)) {
                 target = null; // no chase is worth leaving her friend alone for
+                if (mob.distanceTo(friend) > Focus.LEASH + 4 && friend.onGround()) teleportTo(friend);
             } else if (focus.hopeless(mob.distanceTo(target), now)) {
                 focus.shun(target.getUUID(), now);
                 target = null;
@@ -415,8 +418,30 @@ final class HornetBrain {
 
     /** After a fruitless chase: back to her friend's side at once if she is cut off from them, say on another floor. */
     private void returnTo(Player friend) {
-        boolean cutOff = Math.abs(friend.getY() - mob.getY()) > 2 || !mob.hasLineOfSight(friend);
-        if (cutOff && friend.onGround()) teleportTo(friend);
+        if (cutOff(friend) && friend.onGround()) teleportTo(friend);
+    }
+
+    /** Her own leaps do not count: a difference in height matters only once she has landed. */
+    private boolean cutOff(Player friend) {
+        return mob.onGround() && Math.abs(friend.getY() - mob.getY()) > 2 || !mob.hasLineOfSight(friend);
+    }
+
+    /**
+     * A monster within reach of her friend while she is far off or cut off from them: she drops everything,
+     * a skill she is in the middle of too, and is at their side.
+     */
+    private void rescue() {
+        Player friend = bond.staying() ? null : friend();
+        if (friend == null || now < nextRescue || !friend.onGround()) return;
+        if (mob.distanceTo(friend) <= Focus.AT_HAND && !cutOff(friend)) return;
+        level().getEntitiesOfClass(LivingEntity.class, friend.getBoundingBox().inflate(Focus.REACH),
+                        e -> e instanceof Enemy && isFoe(e) && menaces(e)).stream()
+                .min(Comparator.comparingDouble(friend::distanceToSqr)).ifPresent(attacker -> {
+                    nextRescue = now + Focus.RESCUE_PAUSE;
+                    end();
+                    teleportTo(friend);
+                    turnTo(attacker);
+                });
     }
 
     private void teleportTo(Player friend) {

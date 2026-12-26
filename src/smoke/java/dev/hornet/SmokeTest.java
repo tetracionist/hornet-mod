@@ -387,6 +387,15 @@ public final class SmokeTest implements ModInitializer {
             }
             return hornet.target() == foe;
         });
+        step("she is at her friend's side when a monster reaches them", 100, () -> {
+            clearFoes();
+            hornet.mob.setPos(HOME.x, HOME.y, HOME.z);
+            place(kind, HOME.add(14, 0, 0));
+            near[0] = summon("minecraft:husk", -2, 0);
+            hornet.force(Skill.PALE_NAILS);
+            foe = summon("minecraft:husk", 16, 0);
+            ((Mob) foe).setTarget(kind);
+        }, () -> hornet.mob.distanceTo(kind) < 5 && hornet.target() == foe);
         step("she gives up on an enemy she cannot reach", 400, () -> {
             clearFoes();
             kind.setGameMode(GameType.SPECTATOR);

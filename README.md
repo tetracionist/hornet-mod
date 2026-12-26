@@ -152,8 +152,8 @@ above your hotbar:
 ### Once she is your friend
 
 - **She follows you.** She walks after you when you are more than 5 blocks away, steps up full blocks,
-  swims, and glides down drops. She cannot open doors. If you get more than 24 blocks away while she is not
-  fighting, she teleports to you as soon as you are standing on the ground.
+  swims, and glides down drops. She cannot open doors. If you get more than 24 blocks away, she teleports
+  to you as soon as you are standing on the ground.
 - **She joins your fights.** Besides the monsters she attacks anyway, she goes for whatever has just hurt
   you, and for any monster or player you have hit in the last 10 seconds, if it is within 20 blocks of her. Monsters
   that are attacking you come before all others.
@@ -220,6 +220,8 @@ skill starts, and each skill also has its own cooldown, a few seconds for most. 
 - **Her friend comes first.** While she follows you, a monster that is attacking you comes before any other,
   even if she cannot see it herself: she leaves another fight for it, and breaks off her song. She fights
   only monsters within 20 blocks of you, and turns back from a chase that leads more than 24 blocks away.
+  If a monster gets within 5 blocks of you while she is more than 8 blocks off or cut off from you, she
+  teleports to your side at once, at most once every three seconds.
 - **Otherwise she sticks to a target.** She stays on it until it is dead, more than 32 blocks from her or in
   another dimension, or until her friend calls her off with an empty-hand click. If she has neither hit it
   nor come closer to it for four seconds she gives up on it and leaves it alone for five; if the chase has

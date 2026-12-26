@@ -11,6 +11,12 @@ import java.util.UUID;
 public final class Focus {
     /** While she follows her friend, she fights only monsters this close to them, and stays this close herself. */
     public static final double LEASH = 20;
+    /** How close to her friend a monster is a danger to them right now. */
+    public static final double REACH = 5;
+    /** Within this of her friend she needs no teleport to help them. */
+    public static final double AT_HAND = 8;
+    /** Ticks between two rescues, so that she fights instead of flickering about. */
+    public static final int RESCUE_PAUSE = 60;
     /** Ticks without a hit or a step closer after which an enemy counts as out of her reach. */
     public static final int PATIENCE = 80;
     /** Ticks for which she then looks for others. */
@@ -22,7 +28,7 @@ public final class Focus {
     public record Enemy(double toHer, double toFriend, boolean attacking, boolean hurt, boolean visible) {
         double urgency() {
             if (!attacking) return -toHer;
-            return 1000 + (hurt ? 8 : 0) + (visible ? 8 : 0) - toFriend - toHer / 2;
+            return 1000 + (hurt ? 8 : 0) + (visible ? 8 : 0) - 2 * toFriend - toHer / 2;
         }
 
         public boolean pressesMoreThan(Enemy other) {
