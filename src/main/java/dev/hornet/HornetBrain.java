@@ -1,0 +1,611 @@
+package dev.hornet;
+
+import dev.hornet.core.Bond;
+import dev.hornet.core.Cooldowns;
+import dev.hornet.core.SilkSpool;
+import dev.hornet.core.Situation;
+import dev.hornet.core.Skill;
+import dev.hornet.core.SkillPlanner;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import net.minecraft.ChatFormatting;
+import net.minecraft.core.particles.ParticleOptions;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.tags.DamageTypeTags;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.OwnableEntity;
+import net.minecraft.world.entity.monster.Creeper;
+import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+
+/** Drives one Hornet: who she likes, who she fights, and how each {@link Skill} plays out. */
+final class HornetBrain {
+    private static final double SIGHT = 20;
+    private static final int ANGER_TICKS = 600;
+    private static final float SLASH = 6;
+
+    final Mob mob;
+    private final SilkSpool spool;
+    private final Cooldowns cooldowns = new Cooldowns();
+    private Bond bond;
+    private long now;
+
+    private LivingEntity target;
+    /** The player she is angry with, and until when. */
+    private LivingEntity grudge;
+    private long grudgeUntil;
+
+    private Skill cast;
+    private int castTick;
+    private Vec3 castDir = Vec3.ZERO;
+    private boolean parried;
+    private final List<LivingEntity> struck = new ArrayList<>();
+    private final List<Vec3> marks = new ArrayList<>();
+
+    HornetBrain(Mob mob) {
+        this.mob = mob;
+        HornetMod.Saved saved = mob.getAttachedOrThrow(HornetMod.SAVED);
+        this.bond = saved.bond();
+        this.spool = new SilkSpool(saved.silk());
+        // Replace the skeleton's own AI; navigation and look control keep working.
+        mob.removeAllGoals(goal -> true);
+        mob.setTarget(null);
+    }
+
+    Bond bond() {
+        return bond;
+    }
+
+    private ServerLevel level() {
+        return (ServerLevel) mob.level();
+    }
+
+    private void save() {
+        mob.setAttached(HornetMod.SAVED, new HornetMod.Saved(bond, spool.silk()));
+    }
+
+    // ---------------------------------------------------------------- friendship
+
+    InteractionResult interact(ServerPlayer player) {
+        ItemStack held = player.getItemInHand(InteractionHand.MAIN_HAND);
+        if (held.is(Items.STRING)) return offerSilk(player, held);
+        if (bond.isFriend(player.getUUID()) && held.isEmpty()) {
+            bond = bond.withStaying(!bond.staying());
+            save();
+            mob.getNavigation().stop();
+            tell(player, bond.staying() ? "Hornet will wait here." : "Hornet follows you.");
+            return InteractionResult.SUCCESS;
+        }
+        return InteractionResult.PASS;
+    }
+
+    private InteractionResult offerSilk(ServerPlayer player, ItemStack silk) {
+        if (bond.friend().isPresent()) {
+            if (!bond.isFriend(player.getUUID())) {
+                tell(player, "Hornet already travels with another.");
+                return InteractionResult.FAIL;
+            }
+            if (spool.silk() >= SilkSpool.MAX && mob.getHealth() >= mob.getMaxHealth()) return InteractionResult.FAIL;
+            spool.gain(3);
+            mob.heal(4);
+        } else {
+            if (player == grudge && now < grudgeUntil) {
+                tell(player, "Hornet is in no mood for gifts.");
+                return InteractionResult.FAIL;
+            }
+            int needed = HornetMod.config.silkToBefriend();
+            bond = bond.offerSilk(player.getUUID(), needed);
+            if (bond.isFriend(player.getUUID())) {
+                grudge = null;
+                target = null;
+                particles(ParticleTypes.HEART, chest(), 12, 0.5);
+                tell(player, "Hornet trusts you. She will fight at your side.");
+            } else {
+                tell(player, "Hornet accepts the silk. (" + bond.trustOf(player.getUUID()) + "/" + needed + ")");
+            }
+        }
+        if (!player.getAbilities().instabuild) silk.shrink(1);
+        save();
+        particles(ParticleTypes.HAPPY_VILLAGER, chest(), 6, 0.4);
+        sound(SoundEvents.WOOL_PLACE, 1, 1.4f);
+        return InteractionResult.SUCCESS;
+    }
+
+    private static void tell(ServerPlayer player, String text) {
+        player.displayClientMessage(Component.literal(text).withStyle(ChatFormatting.RED), true);
+    }
+
+    private LivingEntity friend() {
+        return bond.friend().map(id -> level().getPlayerByUUID(id)).orElse(null);
+    }
+
+    // ---------------------------------------------------------------- damage
+
+    /** Returns false to cancel the hit. */
+    boolean allowDamage(DamageSource source) {
+        if (source.is(DamageTypeTags.BYPASSES_INVULNERABILITY)) return true;
+        if (source.is(DamageTypeTags.IS_FALL)) return false;
+        if (!(source.getEntity() instanceof LivingEntity attacker) || attacker == mob) return true;
+        if (bond.isFriend(attacker.getUUID())) return false;
+        if (cast == Skill.CROSS_STITCH && !parried) {
+            parried = true;
+            castTick = 0;
+            struck.clear();
+            struck.add(attacker);
+            sound(SoundEvents.SHIELD_BLOCK, 1, 1.6f);
+            return false;
+        }
+        if (parried) return false;
+        if (attacker instanceof Player player) {
+            if (player.isCreative() || player.isSpectator()) return true;
+            bond = bond.betray(player.getUUID());
+            save();
+            grudge = attacker;
+            grudgeUntil = now + ANGER_TICKS;
+        }
+        target = attacker;
+        return true;
+    }
+
+    /** Whom her attacks may hit. Bystanders, her friend and other people's pets are never harmed. */
+    private boolean isFoe(LivingEntity e) {
+        if (e == mob || !e.isAlive() || bond.isFriend(e.getUUID()) || HornetMod.isHornet(e)) return false;
+        if (e instanceof Player p && (p.isCreative() || p.isSpectator())) return false;
+        if (e instanceof OwnableEntity pet && friend() != null && pet.getOwner() == friend()) return false;
+        return e == target || e instanceof Enemy;
+    }
+
+    private boolean hit(LivingEntity victim, float damage, double knock) {
+        if (!isFoe(victim)) return false;
+        victim.invulnerableTime = 0;
+        boolean hurt = Compat.hurt(level(), victim, level().damageSources().mobAttack(mob), damage);
+        if (hurt && knock > 0) victim.knockback(knock, mob.getX() - victim.getX(), mob.getZ() - victim.getZ());
+        return hurt;
+    }
+
+    private List<LivingEntity> foesWithin(Vec3 centre, double radius) {
+        return level().getEntitiesOfClass(LivingEntity.class, AABB.ofSize(centre, radius * 2, radius * 2, radius * 2),
+                e -> isFoe(e) && e.getBoundingBox().distanceToSqr(centre) <= radius * radius);
+    }
+
+    // ---------------------------------------------------------------- tick
+
+    void tick() {
+        now++;
+        int before = spool.silk();
+        spool.tick();
+
+        if (cast != null) {
+            runCast();
+        } else {
+            pickTarget();
+            if (target != null) fight();
+            else rest();
+        }
+        // Drifter's Cloak: she floats down instead of dropping, unless diving or launching.
+        Vec3 v = mob.getDeltaMovement();
+        boolean diving = cast == Skill.DOWN_STRIKE || cast == Skill.SHARPDART;
+        if (!mob.onGround() && !diving && v.y < -0.18 && mob.fallDistance > 2) {
+            push(new Vec3(v.x, -0.18, v.z));
+            if (now % 4 == 0) particles(ParticleTypes.CLOUD, mob.position().add(0, 1.6, 0), 1, 0.2);
+        }
+        if (spool.silk() != before) save();
+    }
+
+    private void pickTarget() {
+        if (grudge != null && now >= grudgeUntil) {
+            if (target == grudge) target = null;
+            grudge = null;
+        }
+        if (target != null && (!isFoe(target) || target.level() != mob.level() || mob.distanceToSqr(target) > 32 * 32)) {
+            target = null;
+        }
+        if (target != null || now % 10 != 0) return;
+
+        if (friend() instanceof LivingEntity friend && !bond.staying()) {
+            // Fight whatever her friend is fighting, players included.
+            for (LivingEntity e : new LivingEntity[] {friend.getLastHurtByMob(), friend.getLastHurtMob()}) {
+                if (e == null || !e.isAlive() || e == mob || mob.distanceToSqr(e) > SIGHT * SIGHT) continue;
+                if (e instanceof OwnableEntity pet && pet.getOwner() == friend) continue;
+                target = e;
+                if (isFoe(e)) return;
+                target = null;
+            }
+        }
+        target = level().getEntitiesOfClass(LivingEntity.class, mob.getBoundingBox().inflate(SIGHT, 8, SIGHT),
+                        e -> e instanceof Enemy && isFoe(e) && provoked(e) && mob.hasLineOfSight(e)).stream()
+                .min(Comparator.comparingDouble(mob::distanceToSqr)).orElse(null);
+    }
+
+    /** Neutral monsters such as endermen are left alone until they threaten someone she protects. */
+    private boolean provoked(LivingEntity e) {
+        if (!(e instanceof net.minecraft.world.entity.NeutralMob)) return true;
+        LivingEntity theirs = e instanceof Mob m ? m.getTarget() : null;
+        return theirs != null && (theirs == mob || theirs == friend());
+    }
+
+    private void fight() {
+        mob.setAggressive(true);
+        mob.getLookControl().setLookAt(target, 60, 60);
+        double distance = mob.distanceTo(target);
+        boolean threatened = target.swinging || target instanceof Creeper c && c.getSwellDir() > 0
+                || target instanceof Mob m && m.getTarget() == mob;
+        Situation s = new Situation(distance, target.getY() - mob.getY(), mob.onGround(), mob.horizontalCollision,
+                mob.hasLineOfSight(target), threatened, foesWithin(mob.position(), 6).size(),
+                mob.getHealth() / mob.getMaxHealth());
+        SkillPlanner.choose(s, spool.silk(), k -> cooldowns.ready(k, now)).ifPresent(k -> {
+            spool.spend(k.silkCost);
+            begin(k);
+        });
+        if (cast == null && distance > 2.2) {
+            if (now % 5 == 0) mob.getNavigation().moveTo(target, 1.4);
+        }
+    }
+
+    private void rest() {
+        mob.setAggressive(false);
+        LivingEntity friend = friend();
+        if (friend == null) {
+            if (bond.friend().isEmpty() && now % 160 == 0) {
+                Vec3 to = mob.position().add(level().random.nextInt(17) - 8, 0, level().random.nextInt(17) - 8);
+                mob.getNavigation().moveTo(to.x, to.y, to.z, 0.9);
+            }
+        } else if (!bond.staying()) {
+            double d = mob.distanceTo(friend);
+            if (d > 24 && friend.onGround()) {
+                mob.getNavigation().stop();
+                mob.teleportTo(friend.getX(), friend.getY(), friend.getZ());
+            } else if (d > 5 && now % 10 == 0) {
+                mob.getNavigation().moveTo(friend, d > 10 ? 1.5 : 1.1);
+            } else if (d < 3) {
+                mob.getNavigation().stop();
+            }
+        }
+        if (mob.getHealth() < mob.getMaxHealth() * 0.6 && spool.silk() < SilkSpool.MAX && now % 60 == 0) spool.gain(1);
+        if (mob.getHealth() < mob.getMaxHealth() * 0.6 && spool.spend(Skill.BIND.silkCost)) {
+            begin(Skill.BIND);
+        } else if (mob.onGround() && mob.getNavigation().isDone() && now % 200 == 0
+                && cooldowns.ready(Skill.NEEDOLIN, now)) {
+            begin(Skill.NEEDOLIN);
+        }
+    }
+
+    // ---------------------------------------------------------------- skills
+
+    /** Used by /hornet skill: ignores silk and cooldowns. */
+    void force(Skill skill) {
+        if (target == null) {
+            target = foesWithin(mob.position(), 16).stream()
+                    .min(Comparator.comparingDouble(mob::distanceToSqr)).orElse(null);
+        }
+        begin(skill);
+    }
+
+    private void begin(Skill skill) {
+        cast = skill;
+        castTick = 0;
+        parried = false;
+        struck.clear();
+        marks.clear();
+        castDir = target != null ? target.getBoundingBox().getCenter().subtract(chest()).normalize()
+                : mob.getLookAngle();
+        cooldowns.start(skill, now);
+        mob.getNavigation().stop();
+    }
+
+    private void end() {
+        cast = null;
+        parried = false;
+    }
+
+    private void runCast() {
+        int t = castTick++;
+        Skill skill = cast;
+        if (target != null && !target.isAlive()) target = null;
+        if (target != null) mob.getLookControl().setLookAt(target, 60, 60);
+        switch (skill) {
+            case NEEDLE_SLASH -> {
+                if (t == 0) slash(3, SLASH, 0.4);
+            }
+            case NEEDLE_STRIKE -> needleStrike(t);
+            case DOWN_STRIKE -> downStrike(t);
+            case SWIFT_STEP -> {
+                push(flat(castDir).scale(0.9).add(0, mob.getDeltaMovement().y, 0));
+                particles(ParticleTypes.CLOUD, mob.position().add(0, 0.3, 0), 2, 0.1);
+                if (t == 0) sound(SoundEvents.PHANTOM_FLAP, 1, 1.6f);
+            }
+            case CLING_GRIP -> {
+                if (!mob.horizontalCollision && t > 2) {
+                    push(flat(castDir).scale(0.35).add(0, 0.25, 0));
+                    end();
+                } else {
+                    push(flat(castDir).scale(0.15).add(0, 0.38, 0));
+                }
+            }
+            case DRIFTERS_CLOAK -> {
+                if (t == 0 && mob.onGround()) push(new Vec3(0, 0.9, 0));
+                Vec3 v = mob.getDeltaMovement();
+                if (v.y < -0.08) push(new Vec3(v.x, -0.08, v.z));
+                particles(ParticleTypes.CLOUD, mob.position().add(0, 1.6, 0), 1, 0.3);
+                if (t > 5 && mob.onGround()) end();
+            }
+            case FAYDOWN_CLOAK -> {
+                if (t == 0 || t == 8) {
+                    push(flat(castDir).scale(0.35).add(0, 0.75, 0));
+                    particles(ParticleTypes.CLOUD, mob.position(), 10, 0.3);
+                    sound(SoundEvents.PHANTOM_FLAP, 1, 1.2f);
+                }
+            }
+            case CLAWLINE -> clawline(t);
+            case SILK_SOAR -> {
+                if (t < 10) {
+                    push(new Vec3(0, 0, 0));
+                    particles(ParticleTypes.END_ROD, mob.position(), 4, 0.4);
+                } else if (t < 22) {
+                    if (t == 10) sound(SoundEvents.FIREWORK_ROCKET_LAUNCH, 1, 1.2f);
+                    push(new Vec3(0, 1.3, 0));
+                    line(mob.position(), mob.position().add(0, -2, 0), ParticleTypes.END_ROD);
+                } else {
+                    push(flat(castDir).scale(0.5).add(0, 0.1, 0));
+                }
+            }
+            case SILKSPEAR -> {
+                if (t == 4) {
+                    Vec3 from = chest();
+                    Vec3 to = from.add(castDir.scale(9));
+                    line(from, to, ParticleTypes.END_ROD);
+                    sound(SoundEvents.TRIDENT_THROW.value(), 1, 1.4f);
+                    mob.swing(InteractionHand.MAIN_HAND, true);
+                    for (LivingEntity e : foesAlong(from, to, 0.7)) hit(e, 14, 0.8);
+                }
+            }
+            case THREAD_STORM -> {
+                push(new Vec3(0, 0, 0));
+                ring(chest(), 4, t);
+                if (t % 5 == 0) {
+                    sound(SoundEvents.PLAYER_ATTACK_SWEEP, 1, 1.5f);
+                    for (LivingEntity e : foesWithin(chest(), 4)) hit(e, 4, 0);
+                }
+            }
+            case CROSS_STITCH -> crossStitch(t);
+            case SHARPDART -> {
+                push(castDir.scale(1.2));
+                particles(ParticleTypes.END_ROD, chest(), 4, 0.1);
+                if (t == 0) sound(SoundEvents.TRIDENT_THROW.value(), 1, 1.8f);
+                for (LivingEntity e : foesWithin(chest(), 1.8)) {
+                    if (!struck.contains(e) && struck.add(e)) hit(e, 11, 0.3);
+                }
+                if (t == skill.duration - 1) push(mob.getDeltaMovement().scale(0.2));
+            }
+            case RUNE_RAGE -> runeRage(t);
+            case PALE_NAILS -> paleNails(t);
+            case BIND -> {
+                push(new Vec3(0, Math.min(0, mob.getDeltaMovement().y), 0));
+                ring(chest(), 1.2, t);
+                if (t == 0) sound(SoundEvents.WOOL_PLACE, 1, 0.8f);
+                if (t == 16) {
+                    mob.heal(mob.getMaxHealth() * 0.4f);
+                    particles(ParticleTypes.HEART, chest(), 6, 0.5);
+                    sound(SoundEvents.BEACON_POWER_SELECT, 0.6f, 1.8f);
+                }
+            }
+            case NEEDOLIN -> needolin(t);
+        }
+        if (cast == skill && castTick >= skill.duration && !parried) end();
+    }
+
+    private void slash(double reach, float damage, double knock) {
+        mob.swing(InteractionHand.MAIN_HAND, true);
+        sound(SoundEvents.PLAYER_ATTACK_SWEEP, 1, 1.2f);
+        Vec3 at = chest().add(castDir.scale(1.2));
+        particles(ParticleTypes.SWEEP_ATTACK, at, 1, 0);
+        boolean landed = false;
+        for (LivingEntity e : foesWithin(chest(), reach)) {
+            Vec3 to = e.getBoundingBox().getCenter().subtract(chest()).normalize();
+            if (to.dot(castDir) > 0.3) landed |= hit(e, damage, knock);
+        }
+        if (landed) spool.gain(1);
+    }
+
+    private void needleStrike(int t) {
+        push(new Vec3(0, mob.getDeltaMovement().y, 0));
+        if (t < 14) {
+            particles(ParticleTypes.CRIT, chest(), 3, 0.5);
+        } else if (t == 14) {
+            if (target != null) castDir = target.getBoundingBox().getCenter().subtract(chest()).normalize();
+            slash(4, SLASH * 2.5f, 1);
+            sound(SoundEvents.PLAYER_ATTACK_CRIT, 1, 0.8f);
+        }
+    }
+
+    /** Leap, dive on the enemy, bounce off it, and dive again until she misses. */
+    private void downStrike(int t) {
+        if (t == 0) push(flat(castDir).scale(0.15).add(0, 0.75, 0));
+        if (t < 7) return;
+        if (mob.onGround()) {
+            end();
+            return;
+        }
+        Vec3 v = mob.getDeltaMovement();
+        if (v.y > 0.1) return;
+        Vec3 aim = target == null ? Vec3.ZERO : flat(target.position().subtract(mob.position())).scale(0.3);
+        push(new Vec3(aim.x, -0.8, aim.z));
+        particles(ParticleTypes.CRIT, mob.position(), 2, 0.1);
+        for (LivingEntity e : foesWithin(mob.position(), 1.2)) {
+            if (hit(e, SLASH, 0)) {
+                spool.gain(1);
+                mob.swing(InteractionHand.MAIN_HAND, true);
+                sound(SoundEvents.PLAYER_ATTACK_STRONG, 1, 1.5f);
+                push(new Vec3(0, 0.6, 0));
+                return;
+            }
+        }
+    }
+
+    private void clawline(int t) {
+        if (target == null) {
+            if (t == 0) line(chest(), chest().add(castDir.scale(8)), ParticleTypes.CRIT);
+            push(castDir.scale(0.8));
+            if (t > 8) end();
+            return;
+        }
+        Vec3 to = target.getBoundingBox().getCenter().subtract(chest());
+        line(chest(), target.getBoundingBox().getCenter(), ParticleTypes.CRIT);
+        if (t == 0) sound(SoundEvents.FISHING_BOBBER_THROW, 1, 0.8f);
+        if (t < 3) return;
+        if (to.length() < 2) {
+            if (hit(target, SLASH, 0.2)) spool.gain(1);
+            push(new Vec3(0, 0.45, 0));
+            end();
+        } else {
+            push(to.normalize().scale(1.2));
+        }
+    }
+
+    /** A guard stance; if she is struck during it she cancels the hit and cuts back. */
+    private void crossStitch(int t) {
+        push(new Vec3(0, Math.min(0, mob.getDeltaMovement().y), 0));
+        if (!parried) {
+            particles(ParticleTypes.ENCHANTED_HIT, chest(), 2, 0.4);
+            return;
+        }
+        if (t == 2) {
+            List<LivingEntity> victims = foesWithin(chest(), 5);
+            for (LivingEntity e : struck) if (!victims.contains(e)) victims.add(e);
+            for (LivingEntity e : victims) {
+                Vec3 c = e.getBoundingBox().getCenter();
+                line(c.add(-1.5, 1.5, -1.5), c.add(1.5, -1.5, 1.5), ParticleTypes.END_ROD);
+                line(c.add(1.5, 1.5, 1.5), c.add(-1.5, -1.5, -1.5), ParticleTypes.END_ROD);
+                hit(e, 18, 0.6);
+            }
+            sound(SoundEvents.PLAYER_ATTACK_CRIT, 1, 1.4f);
+        }
+        if (t >= 8) end();
+    }
+
+    private void runeRage(int t) {
+        push(new Vec3(0, Math.min(0, mob.getDeltaMovement().y), 0));
+        if (t < 8) {
+            ring(chest(), 1.5, t);
+            return;
+        }
+        if ((t - 8) % 3 != 0) return;
+        // Mix aimed and scattered bursts so a crowd is covered without every rune landing.
+        List<LivingEntity> foes = foesWithin(chest(), 7);
+        Vec3 at = !foes.isEmpty() && level().random.nextInt(3) > 0
+                ? foes.get(level().random.nextInt(foes.size())).getBoundingBox().getCenter()
+                : chest().add(level().random.nextGaussian() * 3, level().random.nextDouble(),
+                        level().random.nextGaussian() * 3);
+        particles(ParticleTypes.EXPLOSION, at, 1, 0);
+        particles(ParticleTypes.END_ROD, at, 12, 0.6);
+        sound(SoundEvents.AMETHYST_BLOCK_BREAK, 1.2f, 0.7f);
+        for (LivingEntity e : foesWithin(at, 2)) hit(e, 7, 0.2);
+    }
+
+    /** Three blades hang beside her, then home in one after another. */
+    private void paleNails(int t) {
+        if (t == 0) {
+            for (int i = -1; i <= 1; i++) marks.add(chest().add(i * 0.9, 1 + (i == 0 ? 0.5 : 0), 0));
+            sound(SoundEvents.AMETHYST_BLOCK_CHIME, 1.2f, 1.5f);
+        }
+        boolean flying = false;
+        for (int i = 0; i < marks.size(); i++) {
+            Vec3 nail = marks.get(i);
+            if (nail == null) continue;
+            flying = true;
+            if (t >= 12 + i * 6) {
+                LivingEntity prey = target != null ? target : foesWithin(nail, 12).stream().findFirst().orElse(null);
+                Vec3 step = prey == null ? castDir : prey.getBoundingBox().getCenter().subtract(nail);
+                nail = nail.add(step.length() > 0.9 ? step.normalize().scale(0.9) : step);
+                List<LivingEntity> hits = foesWithin(nail, 0.6);
+                if (!hits.isEmpty()) {
+                    hit(hits.get(0), 7, 0.2);
+                    particles(ParticleTypes.ENCHANTED_HIT, nail, 10, 0.2);
+                    marks.set(i, null);
+                    continue;
+                }
+                marks.set(i, nail);
+            }
+            line(nail, nail.add(castDir.scale(0.6)), ParticleTypes.END_ROD);
+        }
+        if (!flying) end();
+    }
+
+    /** Her song: monsters nearby lose interest in their prey and her friend is slowly mended. */
+    private void needolin(int t) {
+        if (target != null && t > 0) {
+            end();
+            return;
+        }
+        if (t % 8 != 0) return;
+        float[] scale = {0.707f, 0.841f, 0.944f, 1.06f, 1.26f, 1.41f};
+        sound(SoundEvents.NOTE_BLOCK_HARP.value(), 1, scale[level().random.nextInt(scale.length)]);
+        particles(ParticleTypes.NOTE, chest().add(0, 0.8, 0), 1, 0.3);
+        if (t != 40) return;
+        for (LivingEntity e : foesWithin(chest(), 10)) if (e instanceof Mob m) m.setTarget(null);
+        if (friend() instanceof LivingEntity f && mob.distanceTo(f) < 10) {
+            f.addEffect(new MobEffectInstance(MobEffects.REGENERATION, 100, 0));
+        }
+    }
+
+    // ---------------------------------------------------------------- helpers
+
+    private Vec3 chest() {
+        return mob.position().add(0, mob.getBbHeight() * 0.6, 0);
+    }
+
+    private static Vec3 flat(Vec3 v) {
+        return new Vec3(v.x, 0, v.z).normalize();
+    }
+
+    private void push(Vec3 velocity) {
+        mob.setDeltaMovement(velocity);
+        mob.hurtMarked = true;
+        mob.resetFallDistance();
+    }
+
+    private List<LivingEntity> foesAlong(Vec3 from, Vec3 to, double width) {
+        return level().getEntitiesOfClass(LivingEntity.class, new AABB(from, to).inflate(width + 1),
+                e -> isFoe(e) && (e.getBoundingBox().inflate(width).contains(from)
+                        || e.getBoundingBox().inflate(width).clip(from, to).isPresent()));
+    }
+
+    private void particles(ParticleOptions type, Vec3 at, int count, double spread) {
+        level().sendParticles(type, at.x, at.y, at.z, count, spread, spread, spread, 0);
+    }
+
+    private void line(Vec3 from, Vec3 to, ParticleOptions type) {
+        Vec3 d = to.subtract(from);
+        int n = Math.max(1, (int) (d.length() * 3));
+        for (int i = 0; i <= n; i++) particles(type, from.add(d.scale(i / (double) n)), 1, 0);
+    }
+
+    private void ring(Vec3 centre, double radius, int phase) {
+        for (int i = 0; i < 8; i++) {
+            double a = i * Math.PI / 4 + phase * 0.35;
+            particles(ParticleTypes.END_ROD, centre.add(Math.cos(a) * radius, Math.sin(a * 2) * 0.5,
+                    Math.sin(a) * radius), 1, 0);
+        }
+    }
+
+    private void sound(SoundEvent event, float volume, float pitch) {
+        level().playSound(null, mob.getX(), mob.getY(), mob.getZ(), event, SoundSource.NEUTRAL, volume, pitch);
+    }
+}
