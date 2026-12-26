@@ -50,6 +50,8 @@ jobs:
         run: ./gradlew build -Pmc="$MC"
       - name: Try every skill on a real server
         run: scripts/smoke-test.sh "$MC"
+      - name: Boot the jar on a production server
+        run: scripts/prod-check.sh "$MC"
       - uses: actions/upload-artifact@v7
         with:
           name: hornet-mc${{ matrix.mc }}
