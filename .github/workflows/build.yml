@@ -93,5 +93,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          gh release create "$GITHUB_REF_NAME" jars/*.jar hornet-resources.zip --verify-tag --generate-notes \
-            --title "Hornet ${GITHUB_REF_NAME#v}"
+          flags=()
+          # A tag such as v1.2.0-pre1 is published as a pre-release.
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then flags+=(--prerelease); fi
+          gh release create "$GITHUB_REF_NAME" jars/*.jar hornet-resources.zip --verify-tag "${flags[@]}" \
+            --title "Hornet ${GITHUB_REF_NAME#v}" --generate-notes \
+            --notes "Take the jar whose name ends in your server's Minecraft version and put it in the server's mods folder, next to Fabric API. hornet-resources.zip is her model: a server running this release offers it to players by itself, so nobody needs to download it by hand."
