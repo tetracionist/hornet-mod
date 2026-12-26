@@ -47,8 +47,12 @@ public final class SmokeTest implements ModInitializer {
     private static final String AREA = (X - 16) + " " + (Z - 16) + " " + (X + 31) + " " + (Z + 31);
     private static final AABB EVERYWHERE = AABB.ofSize(HOME, 400, 200, 400);
 
-    /** Polled once per tick until it returns true; fails once the limit has passed. */
-    private record Step(String name, int limit, Runnable start, BooleanSupplier done) {
+    /**
+     * Polled once per tick until it returns true. It fails once its limit has passed: a number of ticks,
+     * or, for steps that wait for chunks to load or save, a number of real seconds. The test fast-forwards
+     * game time, and disk and worker threads do not speed up with it.
+     */
+    private record Step(String name, int limit, int realSeconds, Runnable start, BooleanSupplier done) {
     }
 
     private final Queue<Step> steps = new ArrayDeque<>();
@@ -56,6 +60,7 @@ public final class SmokeTest implements ModInitializer {
     private ServerLevel level;
     private Step current;
     private int waited;
+    private long stepStart;
     private int failures;
 
     private HornetBrain hornet;
@@ -78,7 +83,6 @@ public final class SmokeTest implements ModInitializer {
             level = started.overworld();
             lastTick = System.nanoTime();
             underWay = true;
-            run("tick sprint 3d");
             run("forceload add " + AREA);
             HornetMod.customLook = false; // a release build would default to her own model; start from the costume
             plan();
@@ -103,13 +107,18 @@ public final class SmokeTest implements ModInitializer {
                 return;
             }
             waited = 0;
+            stepStart = System.nanoTime();
             if (!attempt(current.start)) return;
         }
         if (hornet != null) peak = Math.max(peak, hornet.mob.getY() - Y);
         if (foe != null) damaged |= foe.getHealth() < foe.getMaxHealth() || !foe.isAlive();
         boolean[] ok = new boolean[1];
         if (!attempt(() -> ok[0] = current.done.getAsBoolean())) return;
-        if (ok[0] || ++waited > current.limit) {
+        waited++;
+        boolean expired = current.realSeconds > 0
+                ? System.nanoTime() - stepStart > current.realSeconds * 1_000_000_000L
+                : waited > current.limit;
+        if (ok[0] || expired) {
             HornetMod.LOG.info("SMOKE {} {}", ok[0] ? "ok  " : "FAIL", current.name);
             if (!ok[0]) failures++;
             current = null;
@@ -169,8 +178,25 @@ public final class SmokeTest implements ModInitializer {
     }
 
     private void plan() {
-        step("the test area is loaded", 1200, () -> { }, () -> level.isPositionEntityTicking(BlockPos.containing(HOME)));
-        step("her sounds exist in this version", 1, () -> { }, () -> {
+        await("the test area is loaded", () -> { }, () -> level.isPositionEntityTicking(BlockPos.containing(HOME)));
+        // A flat world grows villages unless told not to, and one on this spot walls her in. Say so plainly
+        // if it ever happens, instead of failing a handful of skills for no visible reason.
+        boolean[] bare = new boolean[1];
+        step("the test site is bare, flat ground", 1, () -> {
+            int solid = 0;
+            for (BlockPos pos : BlockPos.betweenClosed(X - 12, Y, Z - 12, X + 14, Y + 30, Z + 12)) {
+                if (!level.getBlockState(pos).isAir()) solid++;
+            }
+            int mobs = level.getEntitiesOfClass(Mob.class, EVERYWHERE, e -> true).size();
+            boolean ground = !level.getBlockState(BlockPos.containing(HOME).below()).isAir();
+            bare[0] = solid == 0 && mobs == 0 && ground;
+            if (!bare[0]) {
+                HornetMod.LOG.error("SMOKE note the test site has {} blocks above ground and {} creatures; is there ground: {}",
+                        solid, mobs, ground);
+            }
+        }, () -> bare[0]);
+        // From here on game time runs as fast as the machine allows.
+        step("her sounds exist in this version", 1, () -> run("tick sprint 3d"), () -> {
             for (Sfx sfx : Sfx.values()) {
                 if (BuiltInRegistries.SOUND_EVENT.containsKey(Compat.id("minecraft", sfx.id))) continue;
                 HornetMod.LOG.error("SMOKE missing sound {}", sfx.id);
@@ -297,7 +323,7 @@ public final class SmokeTest implements ModInitializer {
         }, () -> click(kind) == InteractionResult.SUCCESS && click(kind) == InteractionResult.SUCCESS
                 && hornet.bond().trustOf(kind.getUUID()) == 1 && hornet.mob.isPersistenceRequired() && silk(kind) == 63);
         int[] silkBefore = new int[1];
-        step("a Hornet with one gift unloads", 2400, () -> {
+        await("a Hornet with one gift unloads", () -> {
             silkBefore[0] = hornet.silk();
             run("forceload remove all");
         }, () -> HornetMod.all().isEmpty());
@@ -319,6 +345,13 @@ public final class SmokeTest implements ModInitializer {
             place(kind, HOME.add(28, 0, 0));
             check(level.addFreshEntity(kind), "her friend could not join the world");
         }, () -> hornet.mob.distanceTo(kind) < 5.5);
+        // Her friend here has no client mod, so nothing is sent; this is what a game with it would be told.
+        after("her status for her friend's display is her health and silk", 2,
+                () -> check(Compat.hurt(level, hornet.mob, level.damageSources().magic(), 6), "magic can hurt her"),
+                () -> hornet.status().health() == hornet.mob.getHealth() && hornet.status().healthShare() < 0.95f
+                        && hornet.status().maxHealth() == hornet.mob.getMaxHealth()
+                        && hornet.status().silk() == hornet.silk() && hornet.status().maxSilk() == 9
+                        && !hornet.status().staying());
         step("her song mends her friend", 120, () -> hornet.force(Skill.NEEDOLIN),
                 () -> kind.hasEffect(MobEffects.REGENERATION));
         step("a kill with a single hit counts as her friend's", 60, () -> {
@@ -353,11 +386,11 @@ public final class SmokeTest implements ModInitializer {
                 () -> hornet.mob.position().distanceTo(spot[0]) < 0.5);
 
         // From Minecraft 26.2 the game refuses to load monsters in Peaceful; she must come back all the same.
-        step("she unloads with her chunk", 2400, () -> {
+        await("she unloads with her chunk", () -> {
             run("difficulty peaceful");
             run("forceload remove all");
         }, () -> HornetMod.all().isEmpty());
-        step("she loads again in Peaceful and remembers her friend", 1200, () -> run("forceload add " + AREA), () ->
+        await("she loads again in Peaceful and remembers her friend", () -> run("forceload add " + AREA), () ->
                 HornetMod.all().stream().anyMatch(b -> b.mob.isAlive() && b.bond().isFriend(kind.getUUID()) && b.bond().staying()));
     }
 
@@ -372,11 +405,11 @@ public final class SmokeTest implements ModInitializer {
         skill(Skill.SILK_SOAR, 0, () -> { }, "her model stays on her through a leap",
                 () -> peak > 8 && HornetModel.partsOn(hornet.mob).size() == pieces);
         skill(Skill.NEEDLE_SLASH, 2, () -> { }, "she still fights with her own model", () -> damaged);
-        step("her model unloads with her", 2400, () -> run("forceload remove all"),
+        await("her model unloads with her", () -> run("forceload remove all"),
                 () -> HornetMod.all().isEmpty() && modelParts() == 0);
         reloaded("her model is whole and not doubled after loading",
                 () -> HornetModel.partsOn(hornet.mob).size() == pieces && modelParts() == pieces);
-        step("switching looks: she unloads", 2400, () -> {
+        await("switching looks: she unloads", () -> {
             HornetMod.customLook = false;
             run("forceload remove all");
         }, () -> HornetMod.all().isEmpty());
@@ -394,7 +427,7 @@ public final class SmokeTest implements ModInitializer {
     /** Loads the test area again and judges her 30 ticks after she is back. */
     private void reloaded(String name, BooleanSupplier check) {
         int[] since = new int[1];
-        step(name, 1300, () -> {
+        await(name, () -> {
             since[0] = -1;
             run("forceload add " + AREA);
         }, () -> {
@@ -503,12 +536,17 @@ public final class SmokeTest implements ModInitializer {
     }
 
     private void step(String name, int limit, Runnable start, BooleanSupplier done) {
-        steps.add(new Step(name, limit, start, done));
+        steps.add(new Step(name, limit, 0, start, done));
+    }
+
+    /** A step that waits for chunks to load, unload or save, which takes real time however fast the ticks go. */
+    private void await(String name, Runnable start, BooleanSupplier done) {
+        steps.add(new Step(name, 0, 90, start, done));
     }
 
     /** A check that must hold after exactly this many ticks. */
     private void after(String name, int ticks, Runnable start, BooleanSupplier check) {
-        steps.add(new Step(name, ticks, start, () -> waited >= ticks && check.getAsBoolean()));
+        steps.add(new Step(name, ticks, 0, start, () -> waited >= ticks && check.getAsBoolean()));
     }
 
     private static void check(boolean ok, String what) {

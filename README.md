@@ -1,21 +1,32 @@
 # Hornet
 
-Hornet is a server-side Fabric mod that adds Hornet, from Hollow Knight: Silksong, to Minecraft. You win her
-trust with string, her spider silk, and from then on she follows you and fights at your side with her needle
-and her Silksong skills. The server does everything, so players need no mod. Her own model comes in a
-resource pack that the server offers to players when they join; a server that would rather not use a pack
-can show her as a vanilla wither skeleton in costume.
+Hornet is a Fabric mod that adds Hornet, from Hollow Knight: Silksong, to Minecraft. You win her trust with
+string, her spider silk, and from then on she follows you and fights at your side with her needle and her
+Silksong skills.
+
+It comes as two jars. The server jar goes on a server, which then does everything, so players need no mod.
+Her own model comes in a resource pack that the server offers to players when they join; a server that
+would rather not use a pack can show her as a vanilla wither skeleton in costume. The client jar goes into
+your own game: it brings the mod to your single-player worlds and, on Minecraft 26.1 and later, shows your
+Hornet's health and silk on screen.
 
 Server owners and players need everything up to [Limits](#limits).
 [For developers](#for-developers) is only about building and changing the mod.
 
 ## Installing
 
-You need:
+Which jar you need depends on where Hornet is to run:
 
-- a Fabric server on one of the Minecraft versions below, with Fabric Loader 0.16.0 or newer and Fabric API
-  for that Minecraft version;
-- the Hornet jar built for exactly that Minecraft version;
+| Jar | Where it goes | What for |
+| --- | --- | --- |
+| `hornet-server-<mod version>+mc<minecraft version>.jar` | The `mods` folder of a dedicated server | A server that players join. The players install nothing. |
+| `hornet-client-<mod version>+mc<minecraft version>.jar` | The `mods` folder of your own game | Single-player worlds, and worlds you open to LAN. |
+
+Either way you need:
+
+- Fabric on one of the Minecraft versions below, with Fabric Loader 0.16.0 or newer and Fabric API for that
+  Minecraft version;
+- the jar built for exactly that Minecraft version;
 - the Java version in the table.
 
 | Minecraft | Java |
@@ -24,18 +35,59 @@ You need:
 | 26.1, 26.1.1, 26.1.2, 26.2, 26.3, 26.4, 26.4.1 | 25 or newer |
 
 Jars are published on the repository's [Releases page](https://github.com/tetracionist/hornet-mod/releases).
-Each release has one jar per Minecraft version, named `hornet-<mod version>+mc<minecraft version>.jar`, and
-one `hornet-resources.zip`. Take the jar whose name ends in your server's Minecraft version; it loads only on
-that version. `hornet-resources.zip` is the resource pack with her model. You do not need to download it: a
-server running a release jar offers it to players by itself.
+Each release has the two jars for every Minecraft version and one `hornet-resources.zip`. Take the jar whose
+name ends in your Minecraft version; it loads only on that version. `hornet-resources.zip` is the resource
+pack with her model. You do not need to download it: a server running a release jar offers it to players by
+itself, and so does your own game with the client jar when you open a world.
 
-Put the jar in the server's `mods` folder, next to Fabric API, and restart the server. On its first start the
-mod writes `config/hornet.properties`. Players install nothing. When they join, their game asks whether to
-accept the server's resource pack and downloads it from the release on GitHub. To host the pack yourself,
-make it required or do without it, see [Configuration](#configuration).
+### On a server
 
-The mod is tested on dedicated servers only. Its metadata does not restrict it to them, so it may also load
-in a single-player Fabric installation, but no test covers that.
+Put the server jar in the server's `mods` folder, next to Fabric API, and restart the server. On its first
+start the mod writes `config/hornet.properties`. Players install nothing. When they join, their game asks
+whether to accept the server's resource pack and downloads it from the release on GitHub. To host the pack
+yourself, make it required or do without it, see [Configuration](#configuration).
+
+Make sure it is the server jar. A server skips the client jar without any message, and then runs without
+Hornet.
+
+### In your own game
+
+Put the client jar in your game's `mods` folder, next to Fabric API, and start the game. That one jar is all
+a single-player world needs. It carries the server jar inside it, which runs Hornet in your worlds, so you
+do not need the server jar as well. The settings are the same as a server's, in `config/hornet.properties`
+in your game folder; see [Configuration](#configuration).
+
+Her model is not in the jar. With a jar from a release, your game is offered the resource pack when you
+open a world, exactly as a server offers it to its players; accept it once and your game keeps it. If you
+decline you see placeholder shapes instead of her, and `look=vanilla` in the config gives you the wither
+skeleton in costume instead. Players who join a world you opened to LAN are offered the pack in the same
+way.
+
+The client jar can stay in your `mods` folder while you play on servers. On a server that runs the server
+jar it shows your Hornet's health and silk; on any other server it does nothing.
+
+#### Her health and silk on screen
+
+On Minecraft 26.1 and later the client jar shows a small panel in the top left corner of the screen for
+the Hornet who is your friend: her name, a red bar for her health with the numbers beside it, and nine
+squares for her silk. While she is waiting it says so next to her name. It works in your own worlds and on
+servers that run the server jar of the same release, and only you see it. Nobody without the client jar is
+shown anything, and nothing is shown for a Hornet who is not your friend.
+
+By default the panel appears while you look at her and stays for three seconds after you look away. The
+file `config/hornet-client.properties` in your game folder, created on first start and read when the game
+starts, changes that:
+
+| `status=` | When the panel is shown |
+| --- | --- |
+| `looking` | While you look at her, and for three seconds after. The default. |
+| `always` | Whenever she is within 48 blocks of you, in the same dimension. |
+| `never` | Never. |
+
+On Minecraft 1.21.x the client jar has no panel yet; there it only brings the mod to your own worlds.
+
+The server jar is tested on dedicated servers by the checks under [Tests](#tests). For the client jar, CI
+checks what is in the jar; the client test, which starts a real game, is run by hand.
 
 ## Meeting and befriending her
 
@@ -65,7 +117,7 @@ moves with her. Her legs stride when she walks, the flaps lift when she runs or 
 with her slashes, and most skills have a pose of their own. Players see it only with the server's resource
 pack, which their game offers when they join, with the note "Hornet's model. Without it she appears as
 placeholder shapes." A player who declines sees placeholder shapes instead of her, unless the server has
-made the pack required.
+made the pack required. In your own game with the client jar it is the same pack and the same offer.
 
 **The costume** needs no resource pack. Players see a wither skeleton at three-quarter size, named Hornet:
 a skeleton skull for her mask, a leather tunic and leather pants dyed red for her cloak, and her needle in
@@ -105,6 +157,8 @@ above your hotbar:
 - **She joins your fights.** Besides the monsters she attacks anyway, she goes for whatever has just hurt
   you, and for any monster or player you have hit in the last 10 seconds, if it is within 20 blocks of her.
   Animals and villagers you hit are none of her business.
+- **Her health and silk are on screen if you have the client jar.** See
+  [Her health and silk on screen](#her-health-and-silk-on-screen). Without it nothing shows them.
 - **An empty hand makes her wait, and calls her off.** Right-click her with an empty main hand to make her
   wait, and again to make her follow. Either click also makes her drop whatever she is fighting. While
   waiting she does not follow you, teleport or join your fights. She still attacks hostile monsters she
@@ -184,7 +238,8 @@ skill starts, and each skill also has its own cooldown, a few seconds for most. 
 
 ## Commands
 
-Both commands need permission level 2 (operators).
+Both commands need permission level 2 (operators). In a single-player world that means a world with cheats
+allowed.
 
 | Command | What it does |
 | --- | --- |
@@ -204,9 +259,9 @@ From the server console, run the commands at a player, for example `execute at <
 
 ## Configuration
 
-The file is `config/hornet.properties` in the server folder. The mod creates it on first start, with the
-defaults and a comment on each setting, and reads it only when the server starts, so restart the server
-after editing it.
+The file is `config/hornet.properties` in the server folder, or in your game folder if you use the client
+jar. The mod creates it on first start, with the defaults and a comment on each setting, and reads it only
+when the server or the game starts, so restart after editing it.
 
 | Key | Default | Meaning |
 | --- | --- | --- |
@@ -219,13 +274,14 @@ after editing it.
 | `resourcePackRequired` | `false` | `true` makes players who decline the pack leave the server. |
 
 A jar from a release has the address of that release's `hornet-resources.zip` built in. With the defaults
-it therefore shows her own model and offers that pack to every player who joins. A jar you built yourself
-has no address built in, so it shows the costume until you set `resourcePackUrl` or `look=custom`.
+it therefore shows her own model and offers that pack to every player who joins. A server jar you built
+yourself has no address built in, so it shows the costume until you set `resourcePackUrl` or `look=custom`.
+All of this is the same in your own game with the client jar, where you are the first player to join.
 
-The pack is only offered while her own model is in use. With `look=custom` and no address the server offers
-nothing, which is what you want if players get the pack another way, for example as part of a pack of your
-own; set `resourcePackUrl=none` for that. The offer is separate from a `resource-pack` set in
-`server.properties`, and players can have both.
+The pack is only offered while her own model is in use. With `look=custom` and no
+address the server offers nothing, which is what you want if players get the pack another way, for example
+as part of a pack of your own; set `resourcePackUrl=none` for that. The offer is separate from a
+`resource-pack` set in `server.properties`, and players can have both.
 
 Changing `look` also changes the Hornets that already exist, the next time each one loads. The server log
 says at startup which look is in use and which address, if any, is offered.
@@ -237,7 +293,7 @@ the three, with a warning in the server log.
 
 - **Players have no mod, so everything is done with vanilla means.** Her skills are shown with vanilla
   particles and sounds, and all messages are in English. Her own model needs the resource pack; players
-  without it see placeholder shapes.
+  without it see placeholder shapes. The client jar does not change how she looks or sounds.
 - **Her own model is not quite like a normal mob.** No name appears when you look at her, and she does not
   flash red when she is hit. She makes none of a wither skeleton's noises; she has a plain hurt sound and
   death sound instead. When she dies the model shrinks away. In costume she has the name, the flash and the
@@ -273,7 +329,7 @@ the three, with a warning in the server log.
 
 | Path | Contents |
 | --- | --- |
-| `src/main/java/dev/hornet/` | The mod: setup, commands, natural spawning and the resource pack offer (`HornetMod`), her behaviour and every skill (`HornetBrain`), her stats and her two looks (`HornetBody`), the parts of her own model and their animation (`HornetModel`), the config file (`HornetConfig`). |
+| `src/main/java/dev/hornet/` | The server mod: setup, commands, natural spawning and the resource pack offer (`HornetMod`), her behaviour and every skill (`HornetBrain`), her stats and her two looks (`HornetBody`), the parts of her own model and their animation (`HornetModel`), the config file (`HornetConfig`). |
 | `src/main/java/dev/hornet/core/` | Rules that do not touch Minecraft: the skill list with costs and timings, the silk spool, cooldowns, trust, the choice of her next skill, and the pose of every model part (`Pose`, with the list of parts in `Rig`). |
 | `src/main/java/dev/hornet/mixin/` | The hooks into Minecraft's own code: a kept Hornet is not removed, who may target whom, her body can be created in Peaceful (needed from 26.2), and access to the setters that pose a display entity. |
 | `src/main/resources/hornet-rig.json` | The parts of her model and where each sits at rest. Generated; see [The model](#the-model). |
@@ -281,9 +337,10 @@ the three, with a warning in the server log.
 | `tools/pack/` | The Python tools that generate, check and draw the model. |
 | `src/compat/<group>/` | One `Compat.java` per group of Minecraft versions; see below. |
 | `src/test/` | Unit tests for `core`. |
-| `src/smoke/` | The self-test mod. It is never part of the released jar. |
+| `src/smoke/` | The self-test mod. It is never part of a released jar. |
+| `client/` | The client mod, a Gradle project of its own: its build script, its metadata in `client/src/main/resources/fabric.mod.json`, and the code that only a game client can run in `client/src/main/java/dev/hornet/client/`. For now that code only writes a line to the log. |
 | `versions.json` | The supported Minecraft versions. |
-| `scripts/` | The two server checks described under [Tests](#tests). |
+| `scripts/` | The checks described under [Tests](#tests). |
 
 ### Building
 
@@ -291,21 +348,55 @@ the three, with a warning in the server log.
 ./gradlew build -Pmc=1.21.11
 ```
 
-This builds the jar for one Minecraft version into `build/libs/`, named `hornet-<mod version>+mc1.21.11.jar`, builds
-the resource pack as `build/pack/hornet-resources.zip`, and runs the unit tests. `-Pmc` takes any version
-listed in `versions.json`. Without it the build uses the default set in `gradle.properties`, currently
-1.21.11. The pack is the same for every Minecraft version.
+This builds both jars for one Minecraft version into `build/libs/`, named
+`hornet-server-<mod version>+mc1.21.11.jar` and `hornet-client-<mod version>+mc1.21.11.jar`, builds the
+resource pack as `build/pack/hornet-resources.zip`, and runs the unit tests. `-Pmc` takes any version listed
+in `versions.json`. Without it the build uses the default set in `gradle.properties`, currently 1.21.11. The
+pack is the same for every Minecraft version.
 
 Run Gradle with JDK 25 for every target, 1.21.x included. The build plugin, Fabric Loom 1.20.2, needs Java 25
 to run, and CI uses JDK 25 for all versions. The code is still compiled for the Java release given in
 `versions.json`, so the 1.21.x jars run on Java 21. The Gradle wrapper uses the JDK in `JAVA_HOME` if that is
-set. The mod is compiled against the server jar only, so client classes cannot creep in.
+set.
 
-The build writes the pack's SHA-1 into the jar, together with the address players will download the pack
-from if you pass one with `-Ppack_url=<address>`. Without that property the jar has no address and shows
-the costume by default. To see her own model with such a jar, put `build/pack/hornet-resources.zip` where
-players' games can download it and set `resourcePackUrl` and `resourcePackSha1` in the config, or install
-the pack in the game by hand and set `look=custom` and `resourcePackUrl=none`.
+The build writes the pack's SHA-1 into the server jar, together with the address players will download the
+pack from if you pass one with `-Ppack_url=<address>`. Without that property the jar has no address and
+shows the costume by default. To see her own model with such a jar, put `build/pack/hornet-resources.zip`
+where players' games can download it and set `resourcePackUrl` and `resourcePackSha1` in the config, or
+install the pack in the game by hand and set `look=custom` and `resourcePackUrl=none`. The client jar of
+such a build behaves the same in your own game.
+
+### The two mods
+
+The build has two Gradle projects, one per mod, and both jars always come from the same build.
+
+- The root project is the server mod, id `hornet`: everything in `src/`. It is compiled against the server
+  jar only, so client classes cannot creep in.
+- The project in `client/` is the client mod, id `hornet-client`. It is compiled against the whole game,
+  client and server, and against the server mod, so client code may use the server mod's classes; the
+  server mod cannot use the client's. Its jar holds two things: its own classes and the released server
+  jar under `META-INF/jars/`. Fabric Loader loads a jar nested like that as a mod in its own right (the
+  `jars` entry that the build adds to `fabric.mod.json`), which is how a single-player world gets the mod
+  that drives her. It holds no model or texture files: her model is published as the resource pack only,
+  and the client jar check fails a jar that has any.
+
+The root `build.gradle` holds what the two have in common: the Minecraft version, the mappings, Fabric
+Loader and Fabric API, the Java release and the version number. `client/build.gradle` holds only what
+makes the client mod different. The client mod's metadata says that it loads in game clients only and
+needs the server mod at exactly its own version.
+
+The two talk through one message, `hornet:status`, from server to client. The client mod registers for it
+when the game starts, which is how a server knows that a player's game has the client mod. The server mod
+sends it only to a Hornet's friend, while that friend is within 48 blocks of her and their game has
+registered: at once when her health, her silk or her waiting changes, and otherwise once a second, so that
+a game which hears nothing for three seconds stops showing her. A game without the client mod is never
+sent it. Apart from that message the server mod behaves the same with or without the client mod.
+
+Client code differs between Minecraft versions as the server mod's does, so the client project has its own
+`client/src/compat/`: `26` holds the panel, shared by every 26.x version; `26.1` and `26.4` hold the few
+lines that hand it to the game, which changed in 26.4; `none` is the empty stand-in for 1.21.x. The rules
+of the panel that do not touch Minecraft (when to send, when to show, what counts as looking at her) are in
+`core` with the other rules, under the unit tests.
 
 ### How the versions are organised
 
@@ -315,13 +406,14 @@ One source tree builds every version. `versions.json` has one entry per Minecraf
 "1.21.4": { "fabricApi": "0.119.4+1.21.4", "java": 21, "compat": "1.21.2" }
 ```
 
-- `fabricApi` is the Fabric API version the jar is compiled against.
+- `fabricApi` is the Fabric API version the jars are compiled against.
 - `java` is the Java release the code is compiled for. It also becomes the minimum Java version in the
-  jar's metadata.
+  jars' metadata.
 - `compat` names the directory under `src/compat/` that is compiled in.
 
-Everything in `src/main` is shared by all versions. Every call whose Minecraft API differs between versions
-goes through the `Compat` class, and there is one copy of `Compat.java` per group of versions, in a
+Everything in `src/main` and in `client/` is shared by all versions. Every call of the server mod whose
+Minecraft API differs between versions goes through the `Compat` class, and there is one copy of
+`Compat.java` per group of versions, in a
 directory named after the first Minecraft version it serves: 1.21.1, 1.21.2, 1.21.5, 1.21.9, 1.21.11, 26.1,
 26.2 and 26.3. Two things players can see are decided there as well: the costume's needle, which is why it
 changes at 1.21.11, and how the item shown by a model part selects its model, which on 1.21.1 is a custom
@@ -333,7 +425,7 @@ To add a Minecraft version:
 
 1. Add an entry to `versions.json` with a Fabric API version for it, and point `compat` at the newest
    existing group.
-2. Build it and run both server checks from [Tests](#tests).
+2. Build it and run the checks from [Tests](#tests).
 3. If it does not compile, copy that group's `Compat.java` to `src/compat/<new version>/dev/hornet/`, fix
    the calls that changed, and point the new entry's `compat` at the new directory.
 
@@ -374,7 +466,7 @@ NumPy.
 
 ### Tests
 
-There are three kinds, and CI runs all of them for every version.
+There are four kinds, and CI runs all of them for every version.
 
 - **Unit tests.** `src/test` covers the rules in `core`: the silk spool, cooldowns, trust, the choice of
   skill and the poses of the model. They run as part of `./gradlew build`, or alone with
@@ -388,30 +480,47 @@ There are three kinds, and CI runs all of them for every version.
   afresh and not doubled on loading, swapped for the costume when the look changes, and gone when she dies. It
   prints one `SMOKE ok` or `SMOKE FAIL` line per check and fails unless the run ends with
   `SMOKE RESULT PASSED`. The full log is `build/smoke/output.txt`.
-- **Production check.** `scripts/prod-check.sh <version>` takes the jar from an earlier
+- **Production check.** `scripts/prod-check.sh <version>` takes the server jar from an earlier
   `./gradlew build -Pmc=<version>` and boots it the way a server owner would, on a real Fabric server with
   Fabric API. It then summons Hornet from the console and checks that she is still there, unhurt, after a
   switch to Peaceful, and, if the jar shows her own model, that the parts of the model exist. Before 26.1
   the released jar is a remapped copy of what the self-test runs, and this is the only check that executes
   it. The script needs `curl` and `python3`, and it downloads Fabric API and the Fabric server launcher's
   libraries. Its server log is `build/prod/server.log`.
+- **Client jar check.** `scripts/client-jar-check.sh <version>` reads the client jar from an earlier
+  `./gradlew build -Pmc=<version>`. It checks that the jar's metadata is valid and says `hornet-client`,
+  for game clients only; that the one nested jar it names is in it and is, byte for byte, the server jar of
+  the same build, which is the jar the production check boots; that it holds no model or texture files;
+  and that neither jar holds anything of the self-test, the unit tests or the client test. It starts no
+  game, so it cannot tell whether a game loads the jar. The script needs `python3`.
+- **Client test.** `scripts/client-test.sh <version>`, for Minecraft 26.1 and later, starts a real game
+  client with both mods and the test in `client/src/clientTest`. The test opens a single-player world,
+  makes the player a Hornet's friend with string, and checks that the server recognises the client mod,
+  that the panel has the server's numbers and follows a change at once, and that it is drawn or hidden as
+  each `status` setting says. It prints `CLIENT ok` or `CLIENT FAIL` lines and ends with
+  `CLIENT RESULT PASSED`. The camera points at the sky throughout, and the one picture it saves, in
+  `client/build/client-test/screenshots`, shows the panel alone. The game needs a screen and OpenGL; on a
+  machine without them the script starts its own invisible screen if `xvfb` and Mesa's software renderer
+  are installed (`apt-get install xvfb libgl1-mesa-dri libegl1 libglx-mesa0`). CI does not run it yet.
 
-Running either script accepts the [Minecraft EULA](https://aka.ms/MinecraftEULA) for its throwaway server.
+Running the self-test or the production check accepts the [Minecraft EULA](https://aka.ms/MinecraftEULA)
+for its throwaway server.
 
 ### Releases
 
-A release is the jars for every Minecraft version plus one `hornet-resources.zip`, published on GitHub by
-the workflow in `.github/workflows/build.yml`. The usual way to make one is to change the version number:
+A release is the server jar and the client jar for every Minecraft version plus one `hornet-resources.zip`,
+all with one version number, published on GitHub by the workflow in `.github/workflows/build.yml`. The usual
+way to make one is to change the version number:
 
 1. Set `mod_version` in `gradle.properties` to a version that has not been released yet, and push.
 2. The workflow sees that no release of that version exists and treats the run as a release. It builds
-   every version in `versions.json` with that version number and with the address of the release's
-   `hornet-resources.zip` built into each jar, and runs the unit tests, the self-test and the production
-   check for each.
+   both jars for every version in `versions.json` with that version number and with the address of the
+   release's `hornet-resources.zip` built into each server jar, also the one inside the client jar, and
+   runs the unit tests, the client jar check, the self-test and the production check for each.
 3. If every version passes, it checks that all the builds made byte-for-byte the same resource pack,
    because each jar holds the checksum of the pack its own build made and only one pack is published.
 4. It creates the tag `v<version>` on that commit and a GitHub release titled `Hornet <version>`, with a
-   note on which file to take, generated release notes, all the jars and the one `hornet-resources.zip`.
+   note on which file is for what, generated release notes, all the jars and the one `hornet-resources.zip`.
 
 Which branch may release what: a version with a hyphen in it, such as `1.1.0-pre1`, is published as a
 pre-release, from any branch. A full version is published only from the default branch, so it always takes

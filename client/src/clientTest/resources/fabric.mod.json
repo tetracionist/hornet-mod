@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "id": "hornet-client-test",
+  "version": "1",
+  "name": "Hornet client test",
+  "description": "Only loaded by scripts/client-test.sh. Never shipped.",
+  "environment": "client",
+  "entrypoints": {
+    "fabric-client-gametest": ["dev.hornet.client.StatusClientTest"]
+  },
+  "depends": {
+    "hornet-client": "*"
+  }
+}

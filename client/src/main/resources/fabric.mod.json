@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "hornet-client",
+  "version": "${version}",
+  "name": "Hornet (client)",
+  "description": "Hornet for your own game: carries the Hornet mod, so that this one jar is enough for single-player worlds.",
+  "environment": "client",
+  "entrypoints": {
+    "client": ["dev.hornet.client.HornetClient"]
+  },
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "fabric-api": "*",
+    "minecraft": "${minecraft}",
+    "java": ">=${java}",
+    "hornet": "${version}"
+  }
+}

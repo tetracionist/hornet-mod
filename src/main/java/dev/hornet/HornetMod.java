@@ -108,6 +108,8 @@ public final class HornetMod implements ModInitializer {
                 : pack == null ? "with her own model; no resource pack is offered to players"
                 : "with her own model; players are offered the resource pack at " + pack.url());
 
+        Compat.registerClientbound(StatusPayload.TYPE, StatusPayload.CODEC);
+
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
             if (!customLook || pack == null) return;
             handler.send(new ClientboundResourcePackPushPacket(PACK_ID, pack.url(), pack.sha1(),
@@ -253,6 +255,7 @@ public final class HornetMod implements ModInitializer {
         for (HornetBrain brain : BRAINS.values()) {
             Mob mob = brain.mob;
             if (mob.isAlive() && ((ServerLevel) mob.level()).isPositionEntityTicking(mob.blockPosition())) brain.tick();
+            brain.feedStatus(server.getTickCount());
         }
         if (config.naturalSpawns() && server.getTickCount() % 1200 == 0) wander(server.overworld());
     }

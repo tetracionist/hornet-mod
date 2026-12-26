@@ -10,13 +10,35 @@ if (target == null) throw new GradleException("Minecraft $mc is not listed in ve
 
 // Minecraft has shipped without obfuscation since 26.1, so only older versions need remapping.
 def obfuscated = mc.startsWith('1.')
-apply plugin: obfuscated ? 'net.fabricmc.fabric-loom-remap' : 'net.fabricmc.fabric-loom'
 
-group = 'dev.hornet'
-version = "${mod_version}+mc${mc}"
-base { archivesName = 'hornet' }
+// This project is the server mod. The client mod is a second project, in client/, whose jar carries this
+// project's jar inside it. What the two have in common is set up here.
+allprojects {
+    apply plugin: obfuscated ? 'net.fabricmc.fabric-loom-remap' : 'net.fabricmc.fabric-loom'
 
-repositories { mavenCentral() }
+    group = 'dev.hornet'
+    version = "${mod_version}+mc${mc}"
+
+    repositories { mavenCentral() }
+
+    dependencies {
+        minecraft "com.mojang:minecraft:$mc"
+        if (obfuscated) mappings loom.officialMojangMappings()
+        def mod = obfuscated ? 'modImplementation' : 'implementation'
+        add mod, "net.fabricmc:fabric-loader:$loader_version"
+        add mod, "net.fabricmc.fabric-api:fabric-api:${target.fabricApi}"
+    }
+
+    tasks.withType(JavaCompile).configureEach { options.release = target.java }
+
+    processResources {
+        def props = [version: project.version, minecraft: mc, java: target.java]
+        inputs.properties props
+        filesMatching('fabric.mod.json') { expand props }
+    }
+}
+
+base { archivesName = 'hornet-server' }
 
 sourceSets {
     // One copy of Compat per group of Minecraft versions; see versions.json.
@@ -70,21 +92,8 @@ loom {
 }
 
 dependencies {
-    minecraft "com.mojang:minecraft:$mc"
-    if (obfuscated) mappings loom.officialMojangMappings()
-    def mod = obfuscated ? 'modImplementation' : 'implementation'
-    add mod, "net.fabricmc:fabric-loader:$loader_version"
-    add mod, "net.fabricmc.fabric-api:fabric-api:${target.fabricApi}"
     testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.11.4'
-}
-
-tasks.withType(JavaCompile).configureEach { options.release = target.java }
-
-processResources {
-    def props = [version: project.version, minecraft: mc, java: target.java]
-    inputs.properties props
-    filesMatching('fabric.mod.json') { expand props }
 }
 
 test { useJUnitPlatform() }
