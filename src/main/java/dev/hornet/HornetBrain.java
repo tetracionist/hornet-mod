@@ -64,6 +64,7 @@ final class HornetBrain {
 
     private UUID lastClicker;
     private long lastClick;
+    private long lastHurtSound = -100;
 
     private Skill cast;
     private int castTick;
@@ -187,7 +188,12 @@ final class HornetBrain {
     /** Returns false to cancel the hit. */
     boolean allowDamage(DamageSource source) {
         boolean hurt = takes(source);
-        if (hurt && model != null) sound(Sfx.HURT, 1, 1.4f);
+        // The game asks about every attempt, twenty times a second for a cactus, before it applies its own
+        // pause between hits; so the sound keeps a pause of its own.
+        if (hurt && model != null && now - lastHurtSound >= 10) {
+            lastHurtSound = now;
+            sound(Sfx.HURT, 1, 1.4f);
+        }
         return hurt;
     }
 

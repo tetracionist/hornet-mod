@@ -23,10 +23,15 @@ pause-when-empty-seconds=-1
 sync-chunk-writes=false
 P
 log=build/smoke/output.txt
-timeout 900 ./gradlew runSmoke -Pmc="$mc" "$@" > "$log" 2>&1 || true
-grep 'SMOKE' "$log" | sed 's/^.*SMOKE/SMOKE/' || true
+: > "$log"
+# The server writes to the log; its SMOKE lines are shown as they appear, so that a run which is cut
+# short still shows how far it got.
+timeout 600 ./gradlew runSmoke -Pmc="$mc" "$@" > "$log" 2>&1 &
+gradle=$!
+tail -n +1 -f --pid="$gradle" "$log" | grep --line-buffered 'SMOKE' | sed -u 's/^.*SMOKE/SMOKE/' || true
+wait "$gradle" || true
 if ! grep -q 'SMOKE RESULT PASSED' "$log"; then
     echo "Self-test failed for Minecraft $mc. Last lines of $log:"
-    tail -n 60 "$log"
+    tail -n 200 "$log"
     exit 1
 fi

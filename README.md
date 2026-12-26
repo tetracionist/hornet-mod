@@ -2,8 +2,9 @@
 
 Hornet is a server-side Fabric mod that adds Hornet, from Hollow Knight: Silksong, to Minecraft. You win her
 trust with string, her spider silk, and from then on she follows you and fights at your side with her needle
-and her Silksong skills. She is built from a vanilla wither skeleton and vanilla items and is driven entirely
-by the server, so players join with an unmodified client: no client mod and no resource pack.
+and her Silksong skills. The server does everything, so players need no mod. Her own model comes in a
+resource pack that the server offers to players when they join; a server that would rather not use a pack
+can show her as a vanilla wither skeleton in costume.
 
 Server owners and players need everything up to [Limits](#limits).
 [For developers](#for-developers) is only about building and changing the mod.
@@ -23,11 +24,15 @@ You need:
 | 26.1, 26.1.1, 26.1.2, 26.2, 26.3, 26.4, 26.4.1 | 25 or newer |
 
 Jars are published on the repository's [Releases page](https://github.com/tetracionist/hornet-mod/releases).
-Each release has one jar per Minecraft version, named `hornet-<mod version>+mc<minecraft version>.jar`, for
-example `hornet-1.0.0+mc1.21.11.jar`. A jar loads only on the Minecraft version in its name.
+Each release has one jar per Minecraft version, named `hornet-<mod version>+mc<minecraft version>.jar`, and
+one `hornet-resources.zip`. Take the jar whose name ends in your server's Minecraft version; it loads only on
+that version. `hornet-resources.zip` is the resource pack with her model. You do not need to download it: a
+server running a release jar offers it to players by itself.
 
 Put the jar in the server's `mods` folder, next to Fabric API, and restart the server. On its first start the
-mod writes `config/hornet.properties`; see [Configuration](#configuration). Players install nothing.
+mod writes `config/hornet.properties`. Players install nothing. When they join, their game asks whether to
+accept the server's resource pack and downloads it from the release on GitHub. To host the pack yourself,
+make it required or do without it, see [Configuration](#configuration).
 
 The mod is tested on dedicated servers only. Its metadata does not restrict it to them, so it may also load
 in a single-player Fabric installation, but no test covers that.
@@ -51,13 +56,24 @@ affect it. The [config file](#configuration) changes the chance or switches it o
 
 ### What she looks like
 
-Players see a wither skeleton at three-quarter size, named Hornet: a skeleton skull for her mask, a leather
-tunic and leather pants dyed red for her cloak, and her needle in her hand. The needle is an iron spear on
-Minecraft 1.21.11 and later and an iron sword on older versions, which have no spears. She has 60 health
-(30 hearts).
+She has two looks. The server picks one for everybody with the `look` setting; see
+[Configuration](#configuration).
 
-Before anyone befriends her she strolls around and attacks the monsters she sees. She leaves players alone
-unless they hit her.
+**Her own model** is what a release jar shows unless you change that setting. It is a blocky figure of her:
+a white, horned mask, a red cloak with six loose flaps around the hem, thin black legs and a long needle. It
+moves with her. Her legs stride when she walks, the flaps lift when she runs or falls, the needle swings
+with her slashes, and most skills have a pose of their own. Players see it only with the server's resource
+pack, which their game offers when they join, with the note "Hornet's model. Without it she appears as
+placeholder shapes." A player who declines sees placeholder shapes instead of her, unless the server has
+made the pack required.
+
+**The costume** needs no resource pack. Players see a wither skeleton at three-quarter size, named Hornet:
+a skeleton skull for her mask, a leather tunic and leather pants dyed red for her cloak, and her needle in
+her hand. The needle is an iron spear on Minecraft 1.21.11 and later and an iron sword on older versions,
+which have no spears.
+
+In both looks she has 60 health (30 hearts). Before anyone befriends her she strolls around and attacks the
+hostile monsters she sees. She leaves players alone unless they hit her.
 
 ### Befriending her
 
@@ -87,11 +103,12 @@ above your hotbar:
   swims, and glides down drops. She cannot open doors. If you get more than 24 blocks away while she is not
   fighting, she teleports to you as soon as you are standing on the ground.
 - **She joins your fights.** Besides the monsters she attacks anyway, she goes for whatever has just hurt
-  you and whatever you have hit in the last 10 seconds, if it is within 20 blocks of her. That includes
-  animals, villagers and other players, so a stray punch sets her on them.
-- **An empty hand makes her wait.** Right-click her with an empty main hand to make her wait, and again to
-  make her follow. While waiting she does not follow you, teleport or join your fights. She still attacks
-  monsters she sees, and she does not walk back to her spot afterwards.
+  you, and for any monster or player you have hit in the last 10 seconds, if it is within 20 blocks of her.
+  Animals and villagers you hit are none of her business.
+- **An empty hand makes her wait, and calls her off.** Right-click her with an empty main hand to make her
+  wait, and again to make her follow. Either click also makes her drop whatever she is fighting. While
+  waiting she does not follow you, teleport or join your fights. She still attacks hostile monsters she
+  sees, and she does not walk back to her spot afterwards.
 - **String heals her.** Each piece restores 4 health (2 hearts) and 3 silk. She refuses it, without taking
   it, only when her health and silk are both full.
 - **You cannot hurt her.** Your attacks on her do no damage.
@@ -104,8 +121,8 @@ above your hotbar:
 ## Her skills
 
 She decides by herself which skill to use, from where the enemy is, how many enemies are close and how much
-silk she has. In the table, "enemies" means her current target and any monsters in reach; her attacks never
-damage anything else.
+silk she has. In the table, "enemies" means her current target and the hostile monsters in reach, as
+described under [What she attacks](#how-she-behaves-in-the-world); her attacks never damage anything else.
 
 Silk is what her stronger skills cost. Her spool holds 9 and starts full. A needle hit that lands adds 1
 (Needle Slash, Needle Strike, Down Strike and the strike that ends Clawline), and each piece of string from
@@ -132,36 +149,35 @@ skill starts, and each skill also has its own cooldown, a few seconds for most. 
 | Rune Rage | Silk | 4 | Stays in place and sets off a series of bursts, most of them on enemies within 7 blocks. Used when four or more enemies are close. The explosions are particles only. |
 | Pale Nails | Silk | 4 | Three blades of light appear beside her and fly at the enemy one after another, steering towards it. Used at longer range. |
 | Bind | Support | 9 | Stands still for about a second and heals 40% of her health. Costs the whole spool. Used in a fight at 40% health or less, and below 60% once the fight is over. |
-| Needolin | Support | 0 | Her song: about four seconds of note-block notes. Monsters within 10 blocks lose their targets, and her friend, if within 10 blocks, gets 5 seconds of Regeneration. Played only when she is not fighting. |
+| Needolin | Support | 0 | Her song: about four seconds of note-block notes. Enemies within 10 blocks lose their targets, and her friend, if within 10 blocks, gets 5 seconds of Regeneration. Played only when she is not fighting. |
 
 ## How she behaves in the world
 
-- **What she attacks.** With or without a friend, she attacks monsters she can see within 20 blocks. She
-  makes no exception for monsters you want alive, such as a zombie villager you are curing. Neutral monsters
-  such as endermen are left alone until they go for her or her friend. She never starts a fight with a
-  player: she fights players only if they hit her, hurt her friend, or were hit by her friend.
+- **What she attacks.** With or without a friend, she attacks the hostile monsters she can see within 20
+  blocks. Some monsters she leaves alone until they go for her or her friend: the game's neutral ones, such
+  as endermen, and also zombie villagers, wardens, piglins and piglin brutes. She stays out of fights with
+  the Wither and the Ender Dragon altogether. She never starts a fight with a player: she fights players
+  only if they hit her, hurt her friend, or were hit by her friend.
 - **What she never harms.** Her friend, her friend's pets, other Hornets, and players in Creative or
-  Spectator mode, even if a Creative player hits her. Her attacks damage only her current target and
-  monsters, so villagers, animals and other players standing nearby are safe unless one of them is her
-  target. Her area attacks, such as Thread Storm and Rune Rage, do hit every monster in reach, including
-  neutral ones she would not have attacked herself.
-- **She does not give up a target.** She stays on a target until it is dead, more than 32 blocks from her,
-  or in another dimension. Nothing calls her off, and telling her to wait does not interrupt a fight. The
-  one exception is a player who hit her: she lets that go after 30 seconds.
+  Spectator mode, even if a Creative player hits her. Her attacks, area attacks included, damage only her
+  current target and the monsters she would attack anyway. Villagers, animals, other players and the
+  monsters she leaves alone are safe next to a fight unless one of them is her target.
+- **She sticks to a target.** She stays on a target until it is dead, more than 32 blocks from her or in
+  another dimension, or until her friend calls her off with an empty-hand click. A player who hit her is
+  let go after 30 seconds.
 - **Golems and wolves leave her alone.** They normally attack monsters on sight. With the mod they only go
   for her if she is already fighting them or, for a tamed wolf, its owner.
-- **Damage.** She takes no fall damage. Her attacks do half damage to players. None of her skills breaks or
-  places blocks.
+- **Damage.** She takes no fall damage. Her attacks do half damage to players, who also keep the game's
+  usual moment of immunity after each hit. None of her skills breaks or places blocks.
 - **Sleeping.** A bed works with a Hornet nearby, befriended or not. Other monsters near the bed still
   prevent sleeping.
 - **Peaceful.** No wild Hornet appears in Peaceful, and a wild one is removed like any monster. A Hornet who
-  was summoned or given string is kept when you switch to Peaceful. On Minecraft 26.2 and later that only
-  holds while she stays loaded: those versions do not create or load monsters at all while the difficulty
-  is Peaceful, so `/hornet summon` then fails and a Hornet whose chunk is loaded from disk is lost.
+  was summoned or given string stays, and `/hornet summon` works in Peaceful too.
 - **Wild ones leave, the others stay.** A wild Hornet disappears like any monster when no player is near.
   One who was summoned, or who has been given even one piece of string, does not: she stays until she is
   killed. An operator can remove the nearest one with
   `/kill @e[type=minecraft:wither_skeleton,name=Hornet,sort=nearest,limit=1]`.
+- **Boats and minecarts.** If one picks her up, she gets out again within a second.
 - **Her song.** With nothing to do, she plays her Needolin every couple of minutes.
 - **Several Hornets.** There is no limit on how many Hornets a player befriends or an operator summons.
   Hornets never attack each other.
@@ -173,7 +189,7 @@ Both commands need permission level 2 (operators).
 | Command | What it does |
 | --- | --- |
 | `/hornet summon` | Summons a Hornet where the command is run. She has no friend yet, and she stays in the world for good, like one who has been given string. |
-| `/hornet skill <skill>` | Makes the nearest loaded Hornet in the same dimension use that skill at once, ignoring silk and cooldowns. She aims at her current target, or else at the nearest monster within 16 blocks. |
+| `/hornet skill <skill>` | Makes the nearest loaded Hornet in the same dimension use that skill at once, ignoring silk and cooldowns. She aims at her current target, or else at the nearest enemy within 16 blocks. |
 
 `<skill>` is the skill's name in lower case with underscores. In game, tab completion lists them:
 
@@ -188,42 +204,68 @@ From the server console, run the commands at a player, for example `execute at <
 
 ## Configuration
 
-The file is `config/hornet.properties` in the server folder. The mod creates it with the defaults on first
-start and reads it only when the server starts, so restart the server after editing it.
+The file is `config/hornet.properties` in the server folder. The mod creates it on first start, with the
+defaults and a comment on each setting, and reads it only when the server starts, so restart the server
+after editing it.
 
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `silkToBefriend` | `8` | Pieces of string a player must give her to become her friend. The minimum is 1. |
 | `naturalSpawns` | `true` | Whether wild Hornets appear by themselves. Any other value than `true` leaves `/hornet summon` as the only way to get one. |
 | `spawnChancePerMinute` | `0.02` | Chance, per player in the Overworld and per minute, that a wild Hornet appears near that player. From 0 to 1. |
+| `look` | `auto` | How she is shown. `custom` is her own model, which needs the resource pack. `vanilla` is the wither skeleton in costume, which needs none. `auto` means `custom` if the server has a pack address to offer and `vanilla` if it has not. |
+| `resourcePackUrl` | empty | Where players' games download the resource pack. Empty means the address built into the jar. `none` means offer no pack. Anything else is an address of your own. |
+| `resourcePackSha1` | empty | The SHA-1 checksum of the pack at an address of your own; optional. It is not used with the built-in address, and a value that is not 40 hexadecimal digits is ignored with a warning. |
+| `resourcePackRequired` | `false` | `true` makes players who decline the pack leave the server. |
 
-A key that is missing uses its default. So does a number that cannot be read, with a warning in the server
-log.
+A jar from a release has the address of that release's `hornet-resources.zip` built in. With the defaults
+it therefore shows her own model and offers that pack to every player who joins. A jar you built yourself
+has no address built in, so it shows the costume until you set `resourcePackUrl` or `look=custom`.
+
+The pack is only offered while her own model is in use. With `look=custom` and no address the server offers
+nothing, which is what you want if players get the pack another way, for example as part of a pack of your
+own; set `resourcePackUrl=none` for that. The offer is separate from a `resource-pack` set in
+`server.properties`, and players can have both.
+
+Changing `look` also changes the Hornets that already exist, the next time each one loads. The server log
+says at startup which look is in use and which address, if any, is offered.
+
+A key that is missing uses its default. So does a number that cannot be read, or a `look` that is none of
+the three, with a warning in the server log.
 
 ## Limits
 
-- **Nothing is installed on clients**, so there is no custom model, animation or sound. Players see a wither
-  skeleton in costume, her skills are shown with vanilla particles and sounds, and she still makes a wither
-  skeleton's own noises. All messages are in English.
-- **Underneath she is a wither skeleton** (`minecraft:wither_skeleton`), and the game treats her as one
-  wherever the mod does not step in:
+- **Players have no mod, so everything is done with vanilla means.** Her skills are shown with vanilla
+  particles and sounds, and all messages are in English. Her own model needs the resource pack; players
+  without it see placeholder shapes.
+- **Her own model is not quite like a normal mob.** No name appears when you look at her, and she does not
+  flash red when she is hit. She makes none of a wither skeleton's noises; she has a plain hurt sound and
+  death sound instead. When she dies the model shrinks away. In costume she has the name, the flash and the
+  wither skeleton's noises.
+- **Underneath she is a wither skeleton** (`minecraft:wither_skeleton`) in both looks. With her own model
+  the skeleton is invisible and silent, and it carries the model as eleven `minecraft:item_display`
+  entities. The game treats her as a wither skeleton wherever the mod does not step in:
   - Entity selectors, the `@e[...]` part of commands, that pick wither skeletons pick her too.
-    `/kill @e[type=minecraft:wither_skeleton]` removes every loaded Hornet along with the real ones.
-  - Piglins attack her on sight, and she attacks them.
-  - She cannot damage the Wither, which ignores attacks from undead mobs, or the Ender Dragon, which only
-    takes damage from players and explosions.
+    `/kill @e[type=minecraft:wither_skeleton]` removes every loaded Hornet, model included, along with the
+    real ones. Selectors that pick item displays pick the parts of her model; if those are removed she
+    makes new ones at once.
+  - Piglins attack wither skeletons, so they attack her when they notice her, and she then fights back.
+    With her own model the skeleton is invisible, and like any invisible mob she is only noticed from
+    about two blocks away.
+  - The Wither and the Ender Dragon take no damage from her, which is why she stays out of those fights.
   - Fire and lava do not hurt her. Potions of Healing do not heal her.
   - If you remove the mod, the Hornets already in the world stay behind as ordinary, hostile wither
-    skeletons in her outfit. Remove them first.
+    skeletons: in her outfit if she was in costume, invisible and silent under a frozen model if she had
+    her own. Remove them first.
 - **She follows within one dimension only.** The mod does not take her through portals after you. While you
-  are in another dimension or offline she waits where she is, still attacking monsters she sees.
+  are in another dimension or offline she waits where she is, still attacking hostile monsters she sees.
 - **She only teleports while she is loaded.** If you travel so far or so fast that the area around her
   unloads before she can catch up, she stays there until you come back.
-- **You cannot give her orders** beyond wait and follow. She picks her own targets and skills; only an
-  operator can force a skill, with `/hornet skill`.
+- **You can give her few orders.** Wait, follow and the empty-hand click that calls her off are all there
+  is. She picks her own targets and skills; only an operator can force a skill, with `/hornet skill`.
 - **Nothing shows her health or her silk.**
 - **Only the 17 skills above exist.** Silksong's tools and crests are not part of the mod.
-- **Only the three settings above can be changed.** Her health, damage, silk costs and cooldowns are fixed.
+- **Only the settings above can be changed.** Her health, damage, silk costs and cooldowns are fixed.
 
 ## For developers
 
@@ -231,9 +273,12 @@ log.
 
 | Path | Contents |
 | --- | --- |
-| `src/main/java/dev/hornet/` | The mod: setup, commands and natural spawning (`HornetMod`), her behaviour and every skill (`HornetBrain`), her appearance and stats (`HornetBody`), the config file (`HornetConfig`). |
-| `src/main/java/dev/hornet/core/` | Rules that do not touch Minecraft: the skill list with costs and timings, the silk spool, cooldowns, trust, and the choice of her next skill. |
-| `src/main/java/dev/hornet/mixin/` | The two hooks into Minecraft's own code: a kept Hornet is not removed, and who may target whom. |
+| `src/main/java/dev/hornet/` | The mod: setup, commands, natural spawning and the resource pack offer (`HornetMod`), her behaviour and every skill (`HornetBrain`), her stats and her two looks (`HornetBody`), the parts of her own model and their animation (`HornetModel`), the config file (`HornetConfig`). |
+| `src/main/java/dev/hornet/core/` | Rules that do not touch Minecraft: the skill list with costs and timings, the silk spool, cooldowns, trust, the choice of her next skill, and the pose of every model part (`Pose`, with the list of parts in `Rig`). |
+| `src/main/java/dev/hornet/mixin/` | The hooks into Minecraft's own code: a kept Hornet is not removed, who may target whom, her body can be created in Peaceful (needed from 26.2), and access to the setters that pose a display entity. |
+| `src/main/resources/hornet-rig.json` | The parts of her model and where each sits at rest. Generated; see [The model](#the-model). |
+| `src/pack/` | The resource pack. Generated; see [The model](#the-model). |
+| `tools/pack/` | The Python tools that generate, check and draw the model. |
 | `src/compat/<group>/` | One `Compat.java` per group of Minecraft versions; see below. |
 | `src/test/` | Unit tests for `core`. |
 | `src/smoke/` | The self-test mod. It is never part of the released jar. |
@@ -246,14 +291,21 @@ log.
 ./gradlew build -Pmc=1.21.11
 ```
 
-This builds the jar for one Minecraft version into `build/libs/`, here `hornet-1.0.0+mc1.21.11.jar`, and
-runs the unit tests. `-Pmc` takes any version listed in `versions.json`. Without it the build uses the
-default set in `gradle.properties`, currently 1.21.11.
+This builds the jar for one Minecraft version into `build/libs/`, here `hornet-1.0.0+mc1.21.11.jar`, builds
+the resource pack as `build/pack/hornet-resources.zip`, and runs the unit tests. `-Pmc` takes any version
+listed in `versions.json`. Without it the build uses the default set in `gradle.properties`, currently
+1.21.11. The pack is the same for every Minecraft version.
 
 Run Gradle with JDK 25 for every target, 1.21.x included. The build plugin, Fabric Loom 1.20.2, needs Java 25
 to run, and CI uses JDK 25 for all versions. The code is still compiled for the Java release given in
 `versions.json`, so the 1.21.x jars run on Java 21. The Gradle wrapper uses the JDK in `JAVA_HOME` if that is
 set. The mod is compiled against the server jar only, so client classes cannot creep in.
+
+The build writes the pack's SHA-1 into the jar, together with the address players will download the pack
+from if you pass one with `-Ppack_url=<address>`. Without that property the jar has no address and shows
+the costume by default. To see her own model with such a jar, put `build/pack/hornet-resources.zip` where
+players' games can download it and set `resourcePackUrl` and `resourcePackSha1` in the config, or install
+the pack in the game by hand and set `look=custom` and `resourcePackUrl=none`.
 
 ### How the versions are organised
 
@@ -270,10 +322,12 @@ One source tree builds every version. `versions.json` has one entry per Minecraf
 
 Everything in `src/main` is shared by all versions. Every call whose Minecraft API differs between versions
 goes through the `Compat` class, and there is one copy of `Compat.java` per group of versions, in a
-directory named after the first Minecraft version it serves: 1.21.1, 1.21.2, 1.21.5, 1.21.11, 26.1, 26.2 and
-26.3. The needle item is defined there too, which is why it changes at 1.21.11. The build script also treats
-a version number starting with `1.` as obfuscated and builds it with Loom's remapping plugin and Mojang's
-official mappings; 26.1 and later are not obfuscated and are built without remapping.
+directory named after the first Minecraft version it serves: 1.21.1, 1.21.2, 1.21.5, 1.21.9, 1.21.11, 26.1,
+26.2 and 26.3. Two things players can see are decided there as well: the costume's needle, which is why it
+changes at 1.21.11, and how the item shown by a model part selects its model, which on 1.21.1 is a custom
+model data number and from 1.21.2 the model's name. The build script also treats a version number starting
+with `1.` as obfuscated and builds it with Loom's remapping plugin and Mojang's official mappings; 26.1 and
+later are not obfuscated and are built without remapping.
 
 To add a Minecraft version:
 
@@ -285,24 +339,62 @@ To add a Minecraft version:
 
 CI reads its list of versions from `versions.json`, so the workflow needs no change.
 
+### The model
+
+With her own model, the wither skeleton is invisible and silent and carries one item display entity per
+part of the model: head, cloak, six cloak flaps, two legs and the needle. While she is doing something the
+mod works out a new pose every two ticks, and every five ticks at rest, and sends each part its new place
+and rotation; the game glides the parts from one pose to the next. One resource pack serves every Minecraft
+version.
+
+The model is generated, not drawn by hand. `tools/pack/make_pack.py` is the single definition of how she
+looks. Run without arguments it rewrites, with the same bytes on every run:
+
+- the resource pack in `src/pack/`: models, textures, item definitions and `pack.mcmeta`;
+- `src/main/resources/hornet-rig.json`, which the mod reads at startup;
+- `preview/rest.json`, her rest pose as a scene for the renderer below.
+
+It ends by running `tools/pack/check_pack.py`, which checks the pack against the limits that every supported
+Minecraft version accepts and can also be run on its own. The files in `src/pack/` and the rig are
+committed, and the Gradle build does not run Python: after changing her look, run `make_pack.py` and commit
+what it wrote.
+
+Two more tools draw her outside the game, using the game's own conventions for item displays:
+
+```
+python3 tools/pack/render.py src/pack build/poses/thread_storm.json thread_storm.png --yaw 30
+python3 tools/pack/preview.py
+```
+
+`render.py` draws one scene, which is a list of parts with the position, rotation and scale the server would
+send. The unit tests write such scenes for a set of poses to `build/poses/`. `preview.py` draws the standard
+views of her rest pose and of one action pose into `preview/`, which Git ignores. The docstring at the top
+of each tool has the details. `make_pack.py` needs Pillow; `render.py` and `preview.py` need Pillow and
+NumPy.
+
 ### Tests
 
 There are three kinds, and CI runs all of them for every version.
 
-- **Unit tests.** `src/test` covers the rules in `core`: the silk spool, cooldowns, trust and the choice of
-  skill. They run as part of `./gradlew build`, or alone with `./gradlew test -Pmc=<version>`.
+- **Unit tests.** `src/test` covers the rules in `core`: the silk spool, cooldowns, trust, the choice of
+  skill and the poses of the model. They run as part of `./gradlew build`, or alone with
+  `./gradlew test -Pmc=<version>`.
 - **Self-test.** `scripts/smoke-test.sh <version>` starts a throwaway server from the development setup with
-  the mod and the test mod from `src/smoke`. The test mod has her use every skill and checks the outcome,
-  then checks that golems and wolves leave her alone, that Peaceful does not remove her, the bed rule, the
-  whole friendship sequence, and that she remembers her friend after her chunk unloads and loads again. It
+  the mod and the test mod from `src/smoke`. The test mod runs about fifty checks. It has her use every
+  skill and judges each one at the moment its cast ends. It checks what her attacks spare, that golems and
+  wolves leave her alone, both commands, the bed rule and Peaceful, including a reload from disk in
+  Peaceful. It plays the whole friendship with her friend in the world: gifts, following, teleporting, kill
+  credit, the song, and staying put. And it follows her own model through its life: parts created, made
+  afresh and not doubled on loading, swapped for the costume when the look changes, and gone when she dies. It
   prints one `SMOKE ok` or `SMOKE FAIL` line per check and fails unless the run ends with
   `SMOKE RESULT PASSED`. The full log is `build/smoke/output.txt`.
 - **Production check.** `scripts/prod-check.sh <version>` takes the jar from an earlier
   `./gradlew build -Pmc=<version>` and boots it the way a server owner would, on a real Fabric server with
   Fabric API. It then summons Hornet from the console and checks that she is still there, unhurt, after a
-  switch to Peaceful. Before 26.1 the released jar is a remapped copy of what the self-test runs, and this
-  is the only check that executes it. The script needs `curl` and `python3`, and it downloads Fabric API and
-  the Fabric server launcher's libraries. Its server log is `build/prod/server.log`.
+  switch to Peaceful, and, if the jar shows her own model, that the parts of the model exist. Before 26.1
+  the released jar is a remapped copy of what the self-test runs, and this is the only check that executes
+  it. The script needs `curl` and `python3`, and it downloads Fabric API and the Fabric server launcher's
+  libraries. Its server log is `build/prod/server.log`.
 
 Running either script accepts the [Minecraft EULA](https://aka.ms/MinecraftEULA) for its throwaway server.
 
@@ -311,13 +403,18 @@ Running either script accepts the [Minecraft EULA](https://aka.ms/MinecraftEULA)
 Push a tag that starts with `v`, for example `v1.1.0`. The workflow in `.github/workflows/build.yml` then:
 
 1. builds every version in `versions.json`, using the tag without the `v` as the mod version (`mod_version`
-   in `gradle.properties` only applies to other builds);
+   in `gradle.properties` only applies to other builds) and building the address of the release's
+   `hornet-resources.zip` into each jar;
 2. runs the unit tests, the self-test and the production check for each version;
-3. if every version passes, creates a GitHub release for the tag, titled `Hornet 1.1.0`, with generated
-   release notes and all the jars attached.
+3. if every version passes, checks that all the builds made byte-for-byte the same resource pack, because
+   each jar holds the checksum of the pack its own build made and only one pack is published;
+4. creates a GitHub release for the tag, titled `Hornet 1.1.0`, with a note on which file to take, generated
+   release notes, all the jars and the one `hornet-resources.zip`.
+
+A tag with a hyphen in it, such as `v1.1.0-pre1`, is published as a pre-release.
 
 The same build and checks, without the release, run on every push to a branch and on pull requests from
-forks. Their jars are kept as workflow artifacts.
+forks. Their jars and packs are kept as workflow artifacts.
 
 ---
 

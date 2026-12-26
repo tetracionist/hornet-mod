@@ -56,6 +56,8 @@ final class HornetBody {
             mob.setItemSlot(EquipmentSlot.CHEST, customModel ? ItemStack.EMPTY : cloak(Items.LEATHER_CHESTPLATE));
             mob.setItemSlot(EquipmentSlot.LEGS, customModel ? ItemStack.EMPTY : cloak(Items.LEATHER_LEGGINGS));
         }
+        // Her costume is leather worth 5 armour points; without it she gets the same protection directly.
+        attribute(mob, Attributes.ARMOR, customModel ? 5 : 0);
         // The effect rather than the entity's own invisible flag: the game recomputes that flag from her effects.
         if (customModel && !mob.hasEffect(MobEffects.INVISIBILITY)) {
             mob.addEffect(new MobEffectInstance(MobEffects.INVISIBILITY, MobEffectInstance.INFINITE_DURATION, 0, false, false));

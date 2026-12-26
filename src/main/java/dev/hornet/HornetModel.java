@@ -129,19 +129,15 @@ final class HornetModel {
         return true;
     }
 
-    /** Takes over the parts saved with her, or makes new ones if any are missing. */
+    /**
+     * Makes her parts. Parts saved with her are replaced, never reused: they may come from an older model,
+     * or from a Minecraft version that selects models differently.
+     */
     private void rebuild() {
-        List<Display.ItemDisplay> saved = partsOn(mob);
-        parts.forEach(part -> {
-            if (!saved.contains(part)) part.discard();
-        });
+        partsOn(mob).forEach(Entity::discard);
+        parts.forEach(Entity::discard);
         parts.clear();
         shown.clear();
-        if (saved.size() == rig.parts().size()) {
-            parts.addAll(saved);
-            return;
-        }
-        saved.forEach(Entity::discard);
         ServerLevel level = (ServerLevel) mob.level();
         for (Rig.Part piece : rig.parts()) {
             Display.ItemDisplay part = Compat.newItemDisplay(level);

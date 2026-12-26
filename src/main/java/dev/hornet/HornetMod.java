@@ -176,7 +176,15 @@ public final class HornetMod implements ModInitializer {
     private static Pack choosePack() {
         String url = config.resourcePackUrl();
         if (url.equalsIgnoreCase("none")) return null;
-        if (!url.isEmpty()) return new Pack(url, config.resourcePackSha1());
+        if (!url.isEmpty()) {
+            String sha1 = config.resourcePackSha1();
+            if (!sha1.isEmpty() && !sha1.matches("[0-9a-fA-F]{40}")) {
+                // The game refuses to build the offer around a malformed checksum, which would break every join.
+                LOG.warn("resourcePackSha1 is not a SHA-1 checksum (40 hexadecimal digits); offering the pack without one");
+                sha1 = "";
+            }
+            return new Pack(url, sha1);
+        }
         // The release build records where its own pack is published; other builds have no address.
         Properties built = new Properties();
         try (InputStream in = resource("/hornet-pack.properties")) {

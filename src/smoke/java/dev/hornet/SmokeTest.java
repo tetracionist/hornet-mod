@@ -63,17 +63,28 @@ public final class SmokeTest implements ModInitializer {
     private double peak;
     private boolean damaged;
 
+    /** When the server last finished a tick, for the watchdog. */
+    private volatile long lastTick;
+    private volatile boolean underWay;
+    private volatile Boolean result;
+
     @Override
     public void onInitialize() {
+        Thread watchdog = new Thread(this::watch, "Hornet self-test watchdog");
+        watchdog.setDaemon(true);
+        watchdog.start();
         ServerLifecycleEvents.SERVER_STARTED.register(started -> {
             server = started;
             level = started.overworld();
+            lastTick = System.nanoTime();
+            underWay = true;
             run("tick sprint 3d");
             run("forceload add " + AREA);
             HornetMod.customLook = false; // a release build would default to her own model; start from the costume
             plan();
         });
         ServerTickEvents.END_SERVER_TICK.register(ticking -> {
+            lastTick = System.nanoTime();
             if (server == null) return;
             try {
                 tick();
@@ -120,8 +131,41 @@ public final class SmokeTest implements ModInitializer {
 
     private void finish(boolean ok) {
         HornetMod.LOG.info("SMOKE RESULT {}", ok ? "PASSED" : "FAILED");
+        result = ok;
         server.halt(false);
         server = null;
+    }
+
+    /**
+     * Keeps a stuck server from holding up the build. Once the result is out, a server that does not exit
+     * by itself is ended. A server that stops ticking in the middle of the test is ended too, after the
+     * stack of every thread has been logged so that the cause can be found.
+     */
+    private void watch() {
+        try {
+            while (true) {
+                Thread.sleep(2000);
+                long idleSeconds = (System.nanoTime() - lastTick) / 1_000_000_000L;
+                if (result != null && idleSeconds >= 30) {
+                    HornetMod.LOG.warn("SMOKE note: the server did not exit by itself after the test; ending it");
+                    Runtime.getRuntime().halt(result ? 0 : 1);
+                }
+                if (result == null && underWay && idleSeconds >= 120) {
+                    StringBuilder dump = new StringBuilder("SMOKE FAIL the server stopped ticking during '")
+                            .append(current == null ? "?" : current.name).append("'. Threads:");
+                    Thread.getAllStackTraces().forEach((thread, stack) -> {
+                        dump.append("\n  ").append(thread.getName()).append(" (").append(thread.getState()).append(')');
+                        for (StackTraceElement frame : stack) dump.append("\n      at ").append(frame);
+                    });
+                    HornetMod.LOG.error(dump.toString());
+                    HornetMod.LOG.error("SMOKE RESULT FAILED");
+                    Thread.sleep(1000);
+                    Runtime.getRuntime().halt(1);
+                }
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     private void plan() {
@@ -330,7 +374,7 @@ public final class SmokeTest implements ModInitializer {
         skill(Skill.NEEDLE_SLASH, 2, () -> { }, "she still fights with her own model", () -> damaged);
         step("her model unloads with her", 2400, () -> run("forceload remove all"),
                 () -> HornetMod.all().isEmpty() && modelParts() == 0);
-        reloaded("her model is saved with her and not doubled on loading",
+        reloaded("her model is whole and not doubled after loading",
                 () -> HornetModel.partsOn(hornet.mob).size() == pieces && modelParts() == pieces);
         step("switching looks: she unloads", 2400, () -> {
             HornetMod.customLook = false;
