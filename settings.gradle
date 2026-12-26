@@ -6,3 +6,4 @@ pluginManagement {
     }
 }
 rootProject.name = 'hornet'
+include 'client'

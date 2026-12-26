@@ -74,19 +74,24 @@ jobs:
       # GitHub now and then refuses the wrapper its download of Gradle; that should not fail the build.
       - name: Fetch Gradle
         run: for attempt in 1 2 3 4 5; do ./gradlew --version && exit 0; sleep $((attempt * 10)); done; exit 1
-      # A release jar carries the release's version and the address its resource pack will be published
+      # A release's jars carry the release's version and the address its resource pack will be published
       # at, so that servers can offer the pack to players.
       - name: Use the release's version and pack address
         if: env.RELEASE != ''
         run: |
           echo "ORG_GRADLE_PROJECT_mod_version=$RELEASE" >> "$GITHUB_ENV"
           echo "ORG_GRADLE_PROJECT_pack_url=https://github.com/${GITHUB_REPOSITORY}/releases/download/v${RELEASE}/hornet-resources.zip" >> "$GITHUB_ENV"
-      - name: Build the jar and run the unit tests
+      # Two jars: hornet-server for dedicated servers, and hornet-client for a player's own game, which
+      # carries the server jar inside it.
+      - name: Build both jars and run the unit tests
         run: ./gradlew build -Pmc="$MC"
+      - name: Check what is in the client jar
+        run: scripts/client-jar-check.sh "$MC"
       - name: Try every skill on a real server
         run: scripts/smoke-test.sh "$MC"
-      - name: Boot the jar on a production server
+      - name: Boot the server jar on a production server
         run: scripts/prod-check.sh "$MC"
+      # Both jars are in build/libs.
       - uses: actions/upload-artifact@v7
         with:
           name: hornet-mc${{ matrix.mc }}
@@ -127,6 +132,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
+          # For every Minecraft version a server jar and a client jar, and the one resource pack.
           files=(jars/*.jar hornet-resources.zip)
           # A release made by hand on GitHub's website exists already; then the files are added to it.
           if gh release view "$TAG" > /dev/null 2>&1; then
@@ -136,7 +142,15 @@ jobs:
           flags=()
           # A version such as 1.2.0-pre1 is published as a pre-release.
           if [[ "$TAG" == *-* ]]; then flags+=(--prerelease); fi
+          # Says which file is for what. GitHub's list of changes follows it.
+          notes=$(cat <<'NOTES'
+          Every Minecraft version has two jars. Take the one for what you run, with your Minecraft version at the end of its name; a jar loads only on that version.
+
+          - **hornet-server** jars are for a dedicated server. Put the jar in the server's mods folder, next to Fabric API. Players need no mod.
+          - **hornet-client** jars are for your own game, to have Hornet in single-player worlds. Put the jar in your game's mods folder, next to Fabric API. It carries the server jar inside it, so you do not need that as well. When you open a world your game is offered the resource pack, as on a server.
+          - **hornet-resources.zip** is her model as a resource pack. A server running this release offers it to players by itself, so nobody needs to download it by hand.
+          NOTES
+          )
           # Creates the tag on this commit unless a pushed tag started the run.
           gh release create "$TAG" "${files[@]}" --target "$GITHUB_SHA" "${flags[@]}" \
-            --title "Hornet ${TAG#v}" --generate-notes \
-            --notes "Take the jar whose name ends in your server's Minecraft version and put it in the server's mods folder, next to Fabric API. hornet-resources.zip is her model: a server running this release offers it to players by itself, so nobody needs to download it by hand."
+            --title "Hornet ${TAG#v}" --generate-notes --notes "$notes"

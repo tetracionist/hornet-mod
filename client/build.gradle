@@ -1,0 +1,27 @@
+// The client mod, for a player's own game. Its jar carries the server mod's jar inside it, which runs
+// single-player worlds, and the code that only a game client can run. It carries no model: a game gets
+// that from the resource pack, as on a server. The root build.gradle sets up what the two mods share.
+
+// The root build.gradle picks Loom's remapping plugin for the obfuscated Minecraft versions.
+def remapped = pluginManager.hasPlugin('net.fabricmc.fabric-loom-remap')
+
+base { archivesName = 'hornet-client' }
+
+loom {
+    // No choice of Minecraft jar here: Loom's default is the whole game, client and server.
+    mods {
+        'hornet-client' { sourceSet sourceSets.main }
+    }
+}
+
+dependencies {
+    // Client code may use the server mod's classes...
+    implementation remapped ? project(path: ':', configuration: 'namedElements') : project(':')
+    // ...and the released client jar carries the released server jar, which Fabric Loader then loads too.
+    include project(':')
+}
+
+// The released jar goes next to the server mod's, in the root project's build/libs.
+tasks.named(remapped ? 'remapJar' : 'jar') {
+    destinationDirectory = rootProject.layout.buildDirectory.dir('libs')
+}
