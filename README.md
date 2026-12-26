@@ -291,7 +291,7 @@ the three, with a warning in the server log.
 ./gradlew build -Pmc=1.21.11
 ```
 
-This builds the jar for one Minecraft version into `build/libs/`, here `hornet-1.0.0+mc1.21.11.jar`, builds
+This builds the jar for one Minecraft version into `build/libs/`, named `hornet-<mod version>+mc1.21.11.jar`, builds
 the resource pack as `build/pack/hornet-resources.zip`, and runs the unit tests. `-Pmc` takes any version
 listed in `versions.json`. Without it the build uses the default set in `gradle.properties`, currently
 1.21.11. The pack is the same for every Minecraft version.
@@ -400,25 +400,30 @@ Running either script accepts the [Minecraft EULA](https://aka.ms/MinecraftEULA)
 
 ### Releases
 
-Push a tag that starts with `v`, for example `v1.1.0`. The workflow in `.github/workflows/build.yml` then:
+A release is the jars for every Minecraft version plus one `hornet-resources.zip`, published on GitHub by
+the workflow in `.github/workflows/build.yml`. The usual way to make one is to change the version number:
 
-1. builds every version in `versions.json`, using the tag without the `v` as the mod version (`mod_version`
-   in `gradle.properties` only applies to other builds) and building the address of the release's
-   `hornet-resources.zip` into each jar;
-2. runs the unit tests, the self-test and the production check for each version;
-3. if every version passes, checks that all the builds made byte-for-byte the same resource pack, because
-   each jar holds the checksum of the pack its own build made and only one pack is published;
-4. creates a GitHub release for the tag, titled `Hornet 1.1.0`, with a note on which file to take, generated
-   release notes, all the jars and the one `hornet-resources.zip`.
+1. Set `mod_version` in `gradle.properties` to a version that has not been released yet, and push.
+2. The workflow sees that no release of that version exists and treats the run as a release. It builds
+   every version in `versions.json` with that version number and with the address of the release's
+   `hornet-resources.zip` built into each jar, and runs the unit tests, the self-test and the production
+   check for each.
+3. If every version passes, it checks that all the builds made byte-for-byte the same resource pack,
+   because each jar holds the checksum of the pack its own build made and only one pack is published.
+4. It creates the tag `v<version>` on that commit and a GitHub release titled `Hornet <version>`, with a
+   note on which file to take, generated release notes, all the jars and the one `hornet-resources.zip`.
 
-A tag with a hyphen in it, such as `v1.1.0-pre1`, is published as a pre-release.
+Which branch may release what: a version with a hyphen in it, such as `1.1.0-pre1`, is published as a
+pre-release, from any branch. A full version is published only from the default branch, so it always takes
+a merge. A version is released once; later pushes with the same `mod_version` are ordinary builds. If a
+release run fails, nothing is published: fix the problem and push again.
 
-You can also make the release by hand on GitHub's website: draft a new release, type the new tag and let
-GitHub create it when you publish. That starts the same workflow, which then adds the jars and the pack to
-the release you made instead of creating one.
+Two other ways start the same release. Pushing a tag `v<version>` releases that version, whatever
+`mod_version` says. Drafting a release by hand on GitHub's website, with a new tag that GitHub creates when
+you publish, also starts the workflow, which then adds the jars and the pack to the release you made.
 
-The same build and checks, without the release, run on every push to a branch and on pull requests from
-forks. Their jars and packs are kept as workflow artifacts.
+Every other push to a branch, and every pull request from a fork, runs the same build and checks without
+releasing. Their jars and packs are kept as workflow artifacts.
 
 ---
 

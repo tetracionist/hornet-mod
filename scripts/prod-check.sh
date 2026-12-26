@@ -16,7 +16,7 @@ cd "$(dirname "$0")/.."
 mc=$1
 loader=$(sed -n 's/^loader_version=//p' gradle.properties)
 api=$(python3 -c 'import json, sys; print(json.load(open("versions.json"))[sys.argv[1]]["fabricApi"])' "$mc")
-jar=$(ls build/libs/hornet-*+mc"$mc".jar)
+jar=$(ls -t build/libs/hornet-*+mc"$mc".jar | head -n 1) # the newest, if older builds are still around
 vanilla="${GRADLE_USER_HOME:-$HOME/.gradle}/caches/fabric-loom/$mc/minecraft-server.jar"
 
 dir=build/prod

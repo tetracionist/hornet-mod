@@ -20,10 +20,37 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       list: ${{ steps.read.outputs.list }}
+      release: ${{ steps.plan.outputs.release }}
     steps:
       - uses: actions/checkout@v7
       - id: read
         run: echo "list=$(jq -c 'keys_unsorted' versions.json)" >> "$GITHUB_OUTPUT"
+      # Decides whether this run publishes a release, and of which version (empty: none).
+      #  - A pushed tag vX releases X.
+      #  - A push to a branch releases mod_version from gradle.properties if no release of it exists yet.
+      #    Pre-release versions (with a hyphen) go out from any branch, full versions only from the
+      #    default branch, so a full release always takes a merge.
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          version=
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            version=${GITHUB_REF_NAME#v}
+          elif [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            version=$(sed -n 's/^mod_version=//p' gradle.properties)
+            if gh release view "v$version" > /dev/null 2>&1; then
+              echo "v$version is already released."
+              version=
+            elif [[ "$version" != *-* && "$GITHUB_REF_NAME" != "$DEFAULT_BRANCH" ]]; then
+              echo "v$version is a full version; it is released when it reaches $DEFAULT_BRANCH."
+              version=
+            fi
+          fi
+          echo "This run releases: ${version:-nothing}"
+          echo "release=$version" >> "$GITHUB_OUTPUT"
 
   build:
     needs: versions
@@ -36,6 +63,7 @@ jobs:
     name: Minecraft ${{ matrix.mc }}
     env:
       MC: ${{ matrix.mc }}
+      RELEASE: ${{ needs.versions.outputs.release }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
@@ -43,12 +71,13 @@ jobs:
           distribution: temurin
           java-version: 25
       - uses: gradle/actions/setup-gradle@v6
-      # A release jar also records where its resource pack will be published, so that servers can offer it.
-      - name: Use the tag as the mod version
-        if: startsWith(github.ref, 'refs/tags/v')
+      # A release jar carries the release's version and the address its resource pack will be published
+      # at, so that servers can offer the pack to players.
+      - name: Use the release's version and pack address
+        if: env.RELEASE != ''
         run: |
-          echo "ORG_GRADLE_PROJECT_mod_version=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
-          echo "ORG_GRADLE_PROJECT_pack_url=https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/hornet-resources.zip" >> "$GITHUB_ENV"
+          echo "ORG_GRADLE_PROJECT_mod_version=$RELEASE" >> "$GITHUB_ENV"
+          echo "ORG_GRADLE_PROJECT_pack_url=https://github.com/${GITHUB_REPOSITORY}/releases/download/v${RELEASE}/hornet-resources.zip" >> "$GITHUB_ENV"
       - name: Build the jar and run the unit tests
         run: ./gradlew build -Pmc="$MC"
       - name: Try every skill on a real server
@@ -67,11 +96,13 @@ jobs:
           if-no-files-found: error
 
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: build
+    if: needs.versions.outputs.release != ''
+    needs: [versions, build]
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    env:
+      TAG: v${{ needs.versions.outputs.release }}
     steps:
       - uses: actions/download-artifact@v8
         with:
@@ -94,14 +125,15 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           files=(jars/*.jar hornet-resources.zip)
-          # A release made by hand on GitHub's website creates the tag itself; then the files are added to it.
-          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" "${files[@]}" --clobber
+          # A release made by hand on GitHub's website exists already; then the files are added to it.
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" "${files[@]}" --clobber
             exit 0
           fi
           flags=()
-          # A tag such as v1.2.0-pre1 is published as a pre-release.
-          if [[ "$GITHUB_REF_NAME" == *-* ]]; then flags+=(--prerelease); fi
-          gh release create "$GITHUB_REF_NAME" "${files[@]}" --verify-tag "${flags[@]}" \
-            --title "Hornet ${GITHUB_REF_NAME#v}" --generate-notes \
+          # A version such as 1.2.0-pre1 is published as a pre-release.
+          if [[ "$TAG" == *-* ]]; then flags+=(--prerelease); fi
+          # Creates the tag on this commit unless a pushed tag started the run.
+          gh release create "$TAG" "${files[@]}" --target "$GITHUB_SHA" "${flags[@]}" \
+            --title "Hornet ${TAG#v}" --generate-notes \
             --notes "Take the jar whose name ends in your server's Minecraft version and put it in the server's mods folder, next to Fabric API. hornet-resources.zip is her model: a server running this release offers it to players by itself, so nobody needs to download it by hand."
