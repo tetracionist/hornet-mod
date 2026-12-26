@@ -155,7 +155,8 @@ above your hotbar:
   swims, and glides down drops. She cannot open doors. If you get more than 24 blocks away while she is not
   fighting, she teleports to you as soon as you are standing on the ground.
 - **She joins your fights.** Besides the monsters she attacks anyway, she goes for whatever has just hurt
-  you, and for any monster or player you have hit in the last 10 seconds, if it is within 20 blocks of her.
+  you, and for any monster or player you have hit in the last 10 seconds, if it is within 20 blocks of her. Monsters
+  that are attacking you come before all others.
   Animals and villagers you hit are none of her business.
 - **Her health and silk are on screen if you have the client jar.** See
   [Her health and silk on screen](#her-health-and-silk-on-screen). Without it nothing shows them.
@@ -216,9 +217,14 @@ skill starts, and each skill also has its own cooldown, a few seconds for most. 
   Spectator mode, even if a Creative player hits her. Her attacks, area attacks included, damage only her
   current target and the monsters she would attack anyway. Villagers, animals, other players and the
   monsters she leaves alone are safe next to a fight unless one of them is her target.
-- **She sticks to a target.** She stays on a target until it is dead, more than 32 blocks from her or in
-  another dimension, or until her friend calls her off with an empty-hand click. A player who hit her is
-  let go after 30 seconds.
+- **Her friend comes first.** While she follows you, a monster that is attacking you comes before any other,
+  even if she cannot see it herself: she leaves another fight for it, and breaks off her song. She fights
+  only monsters within 20 blocks of you, and turns back from a chase that leads more than 24 blocks away.
+- **Otherwise she sticks to a target.** She stays on it until it is dead, more than 32 blocks from her or in
+  another dimension, or until her friend calls her off with an empty-hand click. If she has neither hit it
+  nor come closer to it for four seconds she gives up on it and leaves it alone for five; if the chase has
+  cut her off from you, say on another floor, she teleports back to you. A player who hit her is let go
+  after 30 seconds.
 - **Golems and wolves leave her alone.** They normally attack monsters on sight. With the mod they only go
   for her if she is already fighting them or, for a tamed wolf, its owner.
 - **Damage.** She takes no fall damage. Her attacks do half damage to players, who also keep the game's

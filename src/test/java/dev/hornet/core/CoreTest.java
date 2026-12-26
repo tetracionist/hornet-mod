@@ -24,6 +24,36 @@ class CoreTest {
     }
 
     @Test
+    void whoeverAttacksHerFriendComesFirst() {
+        Focus.Enemy close = new Focus.Enemy(1, 5, false, false, true);
+        Focus.Enemy attacker = new Focus.Enemy(18, 15, true, false, false);
+        assertTrue(Focus.better(attacker, close));
+        assertFalse(Focus.better(close, attacker));
+        assertTrue(Focus.eligible(attacker), "her friend's attackers need not be in her own sight");
+        assertFalse(Focus.eligible(new Focus.Enemy(5, 5, false, false, false)));
+        assertTrue(Focus.better(close, null));
+        // Among equals she sticks to the one she is on, unless the other is much more pressing.
+        assertFalse(Focus.better(new Focus.Enemy(4, 4, true, false, true), new Focus.Enemy(5, 5, true, false, true)));
+        assertTrue(Focus.better(new Focus.Enemy(4, 2, true, true, true), new Focus.Enemy(5, 9, true, false, true)));
+    }
+
+    @Test
+    void sheGivesUpOnAnEnemyOnlyWithoutProgress() {
+        Focus focus = new Focus();
+        focus.chosen(0);
+        assertFalse(focus.hopeless(10, 1));
+        assertFalse(focus.hopeless(8, 60), "she is getting closer");
+        assertFalse(focus.hopeless(8, 60 + Focus.PATIENCE));
+        focus.landed(130);
+        assertFalse(focus.hopeless(8, 130 + Focus.PATIENCE), "she has hit it");
+        assertTrue(focus.hopeless(8, 131 + Focus.PATIENCE));
+        UUID enemy = UUID.randomUUID();
+        focus.shun(enemy, 300);
+        assertTrue(focus.shuns(enemy, 299 + Focus.SHUN));
+        assertFalse(focus.shuns(enemy, 300 + Focus.SHUN));
+    }
+
+    @Test
     void statusIsSentOnChangeAndOtherwiseOnceASecond() {
         StatusFeed feed = new StatusFeed();
         Status whole = new Status(60, 60, 9, 9, false);

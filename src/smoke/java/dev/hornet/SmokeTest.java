@@ -367,6 +367,49 @@ public final class SmokeTest implements ModInitializer {
             cow[0] = summonAt("minecraft:cow", hornet.mob.position().add(-2, 0, 0));
             kind.setLastHurtMob(cow[0]);
         }, () -> cow[0].getHealth() == cow[0].getMaxHealth());
+        // Monsters cannot go for a spectator, so her friend is one of the living for this one step.
+        Mob[] near = new Mob[1];
+        boolean[] engaged = new boolean[1];
+        step("she leaves her fight for a monster that attacks her friend", 100, () -> {
+            clearFoes();
+            kind.setGameMode(GameType.SURVIVAL);
+            place(kind, hornet.mob.position().add(3, 0, 0));
+            near[0] = summonAt("minecraft:husk", hornet.mob.position().add(-2, 0, 0));
+            engaged[0] = false;
+        }, () -> {
+            near[0].setHealth(near[0].getMaxHealth()); // so that only her own choice can end that fight
+            if (!engaged[0]) {
+                if (hornet.target() != near[0]) return false;
+                engaged[0] = true;
+                foe = summonAt("minecraft:husk", hornet.mob.position().add(6, 0, 0));
+                ((Mob) foe).setTarget(kind);
+                check(((Mob) foe).getTarget() == kind, "the husk should be after her friend");
+            }
+            return hornet.target() == foe;
+        });
+        step("she gives up on an enemy she cannot reach", 400, () -> {
+            clearFoes();
+            kind.setGameMode(GameType.SPECTATOR);
+            hornet.mob.setPos(HOME.x, HOME.y, HOME.z);
+            place(kind, HOME.add(2, 0, 0));
+            foe = summon("minecraft:husk", 3, 12);
+            foe.setNoGravity(true);
+            platform("stone");
+            engaged[0] = false;
+        }, () -> {
+            if (!engaged[0]) {
+                Compat.endInvulnerability(hornet.mob);
+                Compat.hurt(level, hornet.mob, level.damageSources().mobAttack(foe), 1);
+                engaged[0] = hornet.target() == foe;
+                return false;
+            }
+            return hornet.target() == null && foe.isAlive();
+        });
+        step("the platform is gone again", 1, () -> {
+            platform("air");
+            clearFoes();
+            hornet.mob.setPos(X + 26.5, Y, Z + 0.5); // where the next step expects her
+        }, () -> true);
         // Still inside the area this test keeps loaded, so that she can be unloaded and loaded again below.
         step("she teleports to a friend who got far away", 400, () -> {
             place(kind, HOME.add(-15.5, 0, 0));
@@ -483,6 +526,18 @@ public final class SmokeTest implements ModInitializer {
         clear();
         check(HornetMod.spawn(level, HOME, false), "spawn");
         adopt();
+    }
+
+    /** A roof of this block over the centre, too wide for her to get around. */
+    private void platform(String block) {
+        run("fill " + (X - 12) + " " + (Y + 9) + " " + (Z - 12) + " " + (X + 16) + " " + (Y + 9) + " " + (Z + 12)
+                + " minecraft:" + block);
+    }
+
+    /** Removes every creature but her. */
+    private void clearFoes() {
+        for (Mob mob : level.getEntitiesOfClass(Mob.class, EVERYWHERE, e -> e != hornet.mob)) mob.discard();
+        foe = null;
     }
 
     private void clear() {
