@@ -414,10 +414,16 @@ public final class SmokeTest implements ModInitializer {
             }
             return hornet.target() == null && foe.isAlive();
         });
+        step("she teleports to a friend she cannot walk to", 200, () -> {
+            clearFoes();
+            hornet.mob.setPos(HOME.x, HOME.y, HOME.z);
+            place(kind, HOME.add(3, 10, 0)); // on the roof
+        }, () -> hornet.mob.distanceTo(kind) < 3);
         step("the platform is gone again", 1, () -> {
             platform("air");
             clearFoes();
             hornet.mob.setPos(X + 26.5, Y, Z + 0.5); // where the next step expects her
+            place(kind, HOME.add(23, 0, 0));
         }, () -> true);
         // Still inside the area this test keeps loaded, so that she can be unloaded and loaded again below.
         step("she teleports to a friend who got far away", 400, () -> {

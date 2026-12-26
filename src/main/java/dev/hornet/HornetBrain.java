@@ -65,6 +65,8 @@ final class HornetBrain {
     private final Focus focus = new Focus();
     private long nextLook;
     private long nextRescue;
+    /** When she last knew a way to her friend on foot, or was busy with something else. */
+    private long wayKnown;
     /** The player she is angry with, and until when. */
     private LivingEntity grudge;
     private long grudgeUntil;
@@ -313,6 +315,7 @@ final class HornetBrain {
             pickTarget();
             if (target != null) fight();
             else rest();
+            if (target != null) wayKnown = now;
         }
         if (model != null) model.tick(cast, castTick);
         // Drifter's Cloak: a long fall becomes a glide, unless she is diving on purpose.
@@ -351,7 +354,7 @@ final class HornetBrain {
                 target = null; // no chase is worth leaving her friend alone for
                 if (mob.distanceTo(friend) > Focus.LEASH + 4 && friend.onGround()) teleportTo(friend);
             } else if (focus.hopeless(mob.distanceTo(target), now)) {
-                focus.shun(target.getUUID(), now);
+                focus.shun(target.getUUID(), menaces(target), now);
                 target = null;
                 if (friend != null) returnTo(friend);
             }
@@ -416,9 +419,9 @@ final class HornetBrain {
         return mob.distanceTo(friend) > Focus.LEASH + 4 || friend.distanceTo(target) > Focus.LEASH + 4;
     }
 
-    /** After a fruitless chase: back to her friend's side at once if she is cut off from them, say on another floor. */
+    /** After a fruitless chase: back to her friend's side at once if she is far or cut off from them, say on another floor. */
     private void returnTo(Player friend) {
-        if (cutOff(friend) && friend.onGround()) teleportTo(friend);
+        if ((cutOff(friend) || mob.distanceTo(friend) > Focus.AT_HAND) && friend.onGround()) teleportTo(friend);
     }
 
     /** Her own leaps do not count: a difference in height matters only once she has landed. */
@@ -475,10 +478,14 @@ final class HornetBrain {
             }
         } else if (!bond.staying()) {
             double d = mob.distanceTo(friend);
-            if (d > 24 && friend.onGround()) {
+            if (d <= 5) wayKnown = now;
+            if ((d > 24 || now - wayKnown > Focus.LOST) && friend.onGround()) {
+                wayKnown = now;
                 teleportTo(friend);
             } else if (d > 5 && now % 10 == 0) {
                 mob.getNavigation().moveTo(friend, d > 10 ? 1.5 : 1.1);
+                var path = mob.getNavigation().getPath();
+                if (path != null && path.canReach()) wayKnown = now;
             } else if (d < 3) {
                 mob.getNavigation().stop();
             }

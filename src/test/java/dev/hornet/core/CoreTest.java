@@ -48,9 +48,11 @@ class CoreTest {
         assertFalse(focus.hopeless(8, 130 + Focus.PATIENCE), "she has hit it");
         assertTrue(focus.hopeless(8, 131 + Focus.PATIENCE));
         UUID enemy = UUID.randomUUID();
-        focus.shun(enemy, 300);
+        focus.shun(enemy, false, 300);
         assertTrue(focus.shuns(enemy, 299 + Focus.SHUN));
         assertFalse(focus.shuns(enemy, 300 + Focus.SHUN));
+        focus.shun(enemy, true, 500);
+        assertFalse(focus.shuns(enemy, 500 + Focus.SHUN_ATTACKER), "she soon tries her friend's attacker again");
     }
 
     @Test

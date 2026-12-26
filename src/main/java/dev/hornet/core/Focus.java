@@ -21,6 +21,10 @@ public final class Focus {
     public static final int PATIENCE = 80;
     /** Ticks for which she then looks for others. */
     public static final int SHUN = 100;
+    /** The same for one that is attacking her friend: just long enough to try another first. */
+    public static final int SHUN_ATTACKER = 20;
+    /** Ticks without a way to her friend on foot after which she teleports to them. */
+    public static final int LOST = 60;
     /** How much more pressing, in blocks, another enemy must be before she turns away from her target. */
     private static final double SWITCH = 6;
 
@@ -70,8 +74,8 @@ public final class Focus {
         return now - progress > PATIENCE;
     }
 
-    public void shun(UUID enemy, long now) {
-        shunned.put(enemy, now + SHUN);
+    public void shun(UUID enemy, boolean attacking, long now) {
+        shunned.put(enemy, now + (attacking ? SHUN_ATTACKER : SHUN));
     }
 
     public boolean shuns(UUID enemy, long now) {

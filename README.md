@@ -224,8 +224,9 @@ skill starts, and each skill also has its own cooldown, a few seconds for most. 
   teleports to your side at once, at most once every three seconds.
 - **Otherwise she sticks to a target.** She stays on it until it is dead, more than 32 blocks from her or in
   another dimension, or until her friend calls her off with an empty-hand click. If she has neither hit it
-  nor come closer to it for four seconds she gives up on it and leaves it alone for five; if the chase has
-  cut her off from you, say on another floor, she teleports back to you. A player who hit her is let go
+  nor come closer to it for four seconds she gives up on it and leaves it alone for five, or for one if it is
+  attacking you; if the chase has taken her more than 8 blocks from you or cut her off, say on another
+  floor, she teleports back to you. She also does so if she finds no way back to you for three seconds. A player who hit her is let go
   after 30 seconds.
 - **Golems and wolves leave her alone.** They normally attack monsters on sight. With the mod they only go
   for her if she is already fighting them or, for a tamed wolf, its owner.
