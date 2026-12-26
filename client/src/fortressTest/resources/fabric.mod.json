@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "hornet-fortress-test",
+  "version": "1",
+  "name": "Hornet fortress test",
+  "description": "Only loaded by scripts/fortress-test.sh. Never shipped.",
+  "environment": "client",
+  "entrypoints": {
+    "fabric-client-gametest": ["dev.hornet.client.FortressTest"]
+  },
+  "mixins": ["hornet-fortress-test.mixins.json"],
+  "depends": {
+    "hornet-client": "*"
+  }
+}

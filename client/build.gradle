@@ -16,11 +16,20 @@ if (!mc.startsWith('1.')) sourceSets.main.java.srcDir 'src/compat/26'
 // The client test, for the versions that have the status display: scripts/client-test.sh starts a real
 // game with it. It is never part of a released jar.
 def tested = !mc.startsWith('1.')
+// The fortress test, likewise: scripts/fortress-test.sh. It reaches into the client's camera and screen, so it is
+// kept to the newest version and apart from the client test, which it can then not break on older ones.
+def fortress = mc.startsWith('26.4')
 if (tested) {
     sourceSets {
         clientTest {
             compileClasspath += main.output + main.compileClasspath
             runtimeClasspath += main.output + main.runtimeClasspath
+        }
+        if (fortress) {
+            fortressTest {
+                compileClasspath += main.output + main.compileClasspath
+                runtimeClasspath += main.output + main.runtimeClasspath
+            }
         }
     }
 }
@@ -33,6 +42,7 @@ loom {
             // In a development run the server mod comes as classes, not as the nested jar.
             'hornet' { sourceSet project(':').sourceSets.main }
             'hornet-client-test' { sourceSet sourceSets.clientTest }
+            if (fortress) 'hornet-fortress-test' { sourceSet sourceSets.fortressTest }
         }
     }
     if (tested) {
@@ -47,6 +57,16 @@ loom {
                 // that do not know this option ignore it.
                 programArgs '--graphicsBackend', 'opengl', '--username', 'Tester'
                 vmArg '-Xmx2G'
+            }
+            if (fortress) {
+                fortressTest {
+                    client()
+                    source sourceSets.fortressTest
+                    runDir 'build/fortress-test/game'
+                    property 'fabric.client.gametest', 'true'
+                    programArgs '--graphicsBackend', 'opengl', '--username', 'Tester'
+                    vmArg '-Xmx2G'
+                }
             }
         }
     }

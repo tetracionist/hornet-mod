@@ -475,7 +475,7 @@ NumPy.
 
 ### Tests
 
-There are four kinds, and CI runs all of them for every version.
+CI runs the first four of these for every version.
 
 - **Unit tests.** `src/test` covers the rules in `core`: the silk spool, cooldowns, trust, the choice of
   skill and the poses of the model. They run as part of `./gradlew build`, or alone with
@@ -500,7 +500,7 @@ There are four kinds, and CI runs all of them for every version.
   `./gradlew build -Pmc=<version>`. It checks that the jar's metadata is valid and says `hornet-client`,
   for game clients only; that the one nested jar it names is in it and is, byte for byte, the server jar of
   the same build, which is the jar the production check boots; that it holds no model or texture files;
-  and that neither jar holds anything of the self-test, the unit tests or the client test. It starts no
+  and that neither jar holds anything of the self-test, the unit tests, the client test or the fortress test. It starts no
   game, so it cannot tell whether a game loads the jar. The script needs `python3`.
 - **Client test.** `scripts/client-test.sh <version>`, for Minecraft 26.1 and later, starts a real game
   client with both mods and the test in `client/src/clientTest`. The test opens a single-player world,
@@ -511,6 +511,14 @@ There are four kinds, and CI runs all of them for every version.
   `client/build/client-test/screenshots`, shows the panel alone. The game needs a screen and OpenGL; on a
   machine without them the script starts its own invisible screen if `xvfb` and Mesa's software renderer
   are installed (`apt-get install xvfb libgl1-mesa-dri libegl1 libglx-mesa0`). CI does not run it yet.
+- **Fortress test.** `scripts/fortress-test.sh <version>`, for Minecraft 26.4 and later, shows how well she
+  protects her friend. In a real game client (`client/src/fortressTest`), a player in iron armour who can be
+  hurt and never fights back walks through a Nether fortress to its blaze spawner, stands there for twenty
+  seconds and walks back. The run passes if they get back alive. It is done in four worlds; `SEEDS="1 7"`
+  picks others, `ALONE=1` leaves Hornet out for comparison, and `FILM=1` makes a video of each run with
+  `ffmpeg`. Monsters spawn at random, so a single run proves little either way. The `FORTRESS` lines in
+  `client/build/fortress-test/seed-<seed>/output.txt` tell who attacked whom and when. It needs the same
+  screen as the client test, and CI does not run it.
 
 Running the self-test or the production check accepts the [Minecraft EULA](https://aka.ms/MinecraftEULA)
 for its throwaway server.
