@@ -80,6 +80,9 @@ if seen 'Done (' 300; then
     sleep 3
     say "data get entity $hornet Health"
     seen 'has the following entity data' 10 || true
+    # With her own model (a release build) the skeleton carries the model's parts as item displays.
+    say 'data get entity @e[type=minecraft:item_display,limit=1] item.id'
+    sleep 2
 fi
 say 'stop'
 exec 3>&-
@@ -94,6 +97,9 @@ check "the server stopped cleanly" '[ "$status" = 0 ]'
 check "the mod was loaded" 'grep -q -- "- hornet .*+mc$mc" "$log"'
 check "/hornet summon works" 'grep -q "Hornet has arrived" "$log"'
 check "she is still there, unhurt, in Peaceful" 'grep -q "Hornet has the following entity data: 60.0f" "$log"'
+if grep -q 'Hornet is shown with her own model' "$log"; then
+    check "her model's parts exist" 'grep -q "has the following entity data: \"minecraft:structure_void\"" "$log"'
+fi
 if [ "$failed" != 0 ]; then
     echo "Production check failed for Minecraft $mc. Last lines of $dir/$log:"
     tail -n 60 "$log"
