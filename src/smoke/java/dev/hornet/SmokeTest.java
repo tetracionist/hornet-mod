@@ -179,6 +179,22 @@ public final class SmokeTest implements ModInitializer {
 
     private void plan() {
         await("the test area is loaded", () -> { }, () -> level.isPositionEntityTicking(BlockPos.containing(HOME)));
+        // A flat world grows villages unless told not to, and one on this spot walls her in. Say so plainly
+        // if it ever happens, instead of failing a handful of skills for no visible reason.
+        boolean[] bare = new boolean[1];
+        step("the test site is bare, flat ground", 1, () -> {
+            int solid = 0;
+            for (BlockPos pos : BlockPos.betweenClosed(X - 12, Y, Z - 12, X + 14, Y + 30, Z + 12)) {
+                if (!level.getBlockState(pos).isAir()) solid++;
+            }
+            int mobs = level.getEntitiesOfClass(Mob.class, EVERYWHERE, e -> true).size();
+            boolean ground = !level.getBlockState(BlockPos.containing(HOME).below()).isAir();
+            bare[0] = solid == 0 && mobs == 0 && ground;
+            if (!bare[0]) {
+                HornetMod.LOG.error("SMOKE note the test site has {} blocks above ground and {} creatures; is there ground: {}",
+                        solid, mobs, ground);
+            }
+        }, () -> bare[0]);
         // From here on game time runs as fast as the machine allows.
         step("her sounds exist in this version", 1, () -> run("tick sprint 3d"), () -> {
             for (Sfx sfx : Sfx.values()) {

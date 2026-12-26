@@ -42,6 +42,7 @@ main=$(python3 -c 'import json; print(json.load(open("profile.json"))["mainClass
 echo 'eula=true' > eula.txt
 cat > server.properties <<'P'
 level-type=minecraft\:flat
+generate-structures=false
 difficulty=normal
 online-mode=false
 server-ip=127.0.0.1

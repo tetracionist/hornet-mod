@@ -14,6 +14,7 @@ mkdir -p build/smoke
 echo 'eula=true' > build/smoke/eula.txt
 cat > build/smoke/server.properties <<'P'
 level-type=minecraft\:flat
+generate-structures=false
 difficulty=normal
 online-mode=false
 server-ip=127.0.0.1
