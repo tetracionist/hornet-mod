@@ -75,9 +75,12 @@ final class HornetModel {
         boolean first = shown.isEmpty();
         if (!first && age % every != 0) return;
 
+        // Freshly made parts only get their place on her when the game next moves her riders.
+        float rideHeight = rideHeight();
+        if (rideHeight < 0.01f) return;
         Pose.Input input = new Pose.Input(bodyYaw, Mth.wrapDegrees(mob.getYHeadRot() - bodyYaw), mob.getXRot(),
                 walkPhase, speed, (float) mob.getDeltaMovement().y, mob.onGround(), progress, cast, castTick, age, 0);
-        show(Pose.of(rig, input, rideHeight()), first ? 0 : every);
+        show(Pose.of(rig, input, rideHeight), first ? 0 : every);
     }
 
     /** She has died: the parts shrink away while the game plays the skeleton's death. */

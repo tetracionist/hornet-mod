@@ -14,7 +14,10 @@ enum Sfx {
     LINE("entity.fishing_bobber.throw"),
     RUNE("block.amethyst_block.break"),
     NAIL("block.amethyst_block.chime"),
-    NOTE("block.note_block.harp");
+    NOTE("block.note_block.harp"),
+    // Only heard with her own model, where the skeleton underneath is kept silent.
+    HURT("entity.generic.hurt"),
+    DEATH("entity.generic.death");
 
     final String id;
 

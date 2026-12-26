@@ -174,7 +174,10 @@ final class HornetBrain {
     }
 
     void died() {
-        if (model != null) model.collapse();
+        if (model != null) {
+            model.collapse();
+            sound(Sfx.DEATH, 1, 1.3f);
+        }
         bond.friend().map(id -> level().getServer().getPlayerList().getPlayer(id)).ifPresent(friend ->
                 friend.sendSystemMessage(Component.literal("Hornet has fallen.").withStyle(ChatFormatting.RED)));
     }
@@ -183,6 +186,12 @@ final class HornetBrain {
 
     /** Returns false to cancel the hit. */
     boolean allowDamage(DamageSource source) {
+        boolean hurt = takes(source);
+        if (hurt && model != null) sound(Sfx.HURT, 1, 1.4f);
+        return hurt;
+    }
+
+    private boolean takes(DamageSource source) {
         if (source.is(DamageTypeTags.BYPASSES_INVULNERABILITY)) return true;
         if (source.is(DamageTypeTags.IS_FALL)) return false;
         if (!(source.getEntity() instanceof LivingEntity attacker) || attacker == mob) return true;
