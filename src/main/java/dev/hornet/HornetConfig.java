@@ -9,7 +9,8 @@ import java.util.Properties;
 
 /** config/hornet.properties, created with defaults on first start. */
 public record HornetConfig(int silkToBefriend, boolean naturalSpawns, double spawnChancePerMinute, Look look,
-                           String resourcePackUrl, String resourcePackSha1, boolean resourcePackRequired) {
+                           String resourcePackUrl, String resourcePackSha1, boolean resourcePackRequired,
+                           boolean statusBar) {
     /** How she is shown: her own model (needs the resource pack), a skeleton in costume, or whichever is possible. */
     public enum Look { AUTO, CUSTOM, VANILLA }
 
@@ -39,6 +40,9 @@ public record HornetConfig(int silkToBefriend, boolean naturalSpawns, double spa
             resourcePackUrl=
             resourcePackSha1=
             resourcePackRequired=false
+
+            # Whether her friend sees her health and silk in a bar at the top of the screen while near her.
+            statusBar=true
             """;
 
     static HornetConfig load(Path file) {
@@ -61,7 +65,8 @@ public record HornetConfig(int silkToBefriend, boolean naturalSpawns, double spa
                 look(text(p, "look", "auto")),
                 text(p, "resourcePackUrl", ""),
                 text(p, "resourcePackSha1", ""),
-                Boolean.parseBoolean(text(p, "resourcePackRequired", "false")));
+                Boolean.parseBoolean(text(p, "resourcePackRequired", "false")),
+                Boolean.parseBoolean(text(p, "statusBar", "true")));
     }
 
     private static String text(Properties p, String key, String fallback) {

@@ -74,6 +74,7 @@ final class HornetBrain {
     private final List<Vec3> nails = new ArrayList<>();
     /** Her custom model, or null when she is shown as a skeleton in costume. */
     private final HornetModel model;
+    private final StatusBar statusBar = HornetMod.config.statusBar() ? new StatusBar() : null;
 
     HornetBrain(Mob mob) {
         this.mob = mob;
@@ -674,6 +675,22 @@ final class HornetBrain {
     private void swing() {
         Compat.swing(mob);
         if (model != null) model.slash();
+    }
+
+    /** Every server tick, also while she herself stands still in a chunk that is not being ticked. */
+    void showStatus() {
+        if (statusBar != null) {
+            statusBar.update(mob, spool.silk(), bond.staying(), friend() instanceof ServerPlayer friend ? friend : null);
+        }
+    }
+
+    StatusBar statusBar() {
+        return statusBar;
+    }
+
+    /** She left the world, for now or for good. */
+    void unloaded() {
+        if (statusBar != null) statusBar.close();
     }
 
     /** She is gone for good, as opposed to unloaded with her chunk: her model must not stay behind. */

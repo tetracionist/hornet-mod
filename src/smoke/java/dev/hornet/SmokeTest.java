@@ -329,6 +329,19 @@ public final class SmokeTest implements ModInitializer {
             place(kind, HOME.add(28, 0, 0));
             check(level.addFreshEntity(kind), "her friend could not join the world");
         }, () -> hornet.mob.distanceTo(kind) < 5.5);
+        float[] healthShown = new float[1];
+        after("her friend, and nobody else, sees her health and silk in a bar", 2, () -> { }, () -> {
+            StatusBar bar = hornet.statusBar();
+            healthShown[0] = bar.shownHealth();
+            // The stranger's blow above cost her health, so a bar that is simply full would be wrong.
+            return bar.seenBy().size() == 1 && bar.seenBy().contains(kind)
+                    && healthShown[0] < 1 && healthShown[0] == hornet.mob.getHealth() / hornet.mob.getMaxHealth()
+                    && bar.shownTitle().equals("Hornet   Silk " + hornet.silk() + "/9");
+        });
+        after("the bar follows her health", 2,
+                () -> check(Compat.hurt(level, hornet.mob, level.damageSources().magic(), 6), "magic can hurt her"),
+                () -> hornet.statusBar().shownHealth() < healthShown[0] - 0.05f
+                        && hornet.statusBar().shownHealth() == hornet.mob.getHealth() / hornet.mob.getMaxHealth());
         step("her song mends her friend", 120, () -> hornet.force(Skill.NEEDOLIN),
                 () -> kind.hasEffect(MobEffects.REGENERATION));
         step("a kill with a single hit counts as her friend's", 60, () -> {
@@ -357,6 +370,9 @@ public final class SmokeTest implements ModInitializer {
             if (!hornet.bond().staying()) click(kind);
             return hornet.bond().staying();
         });
+
+        // Her friend left the world for the step above, as a player does who logs out or changes dimension.
+        after("the bar goes when her friend does", 2, () -> { }, () -> hornet.statusBar().seenBy().isEmpty());
 
         Vec3[] spot = new Vec3[1];
         after("told to stay, she stays put", 200, () -> spot[0] = hornet.mob.position(),

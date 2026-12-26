@@ -24,6 +24,16 @@ class CoreTest {
     }
 
     @Test
+    void statusAppearsNearAndLingersToTheEdge() {
+        assertTrue(StatusRange.shows(StatusRange.APPEAR, false));
+        assertFalse(StatusRange.shows(StatusRange.APPEAR + 0.5, false));
+        assertTrue(StatusRange.shows(StatusRange.APPEAR + 0.5, true));
+        assertTrue(StatusRange.shows(StatusRange.VANISH, true));
+        assertFalse(StatusRange.shows(StatusRange.VANISH + 0.5, true));
+        assertTrue(StatusRange.VANISH > StatusRange.APPEAR);
+    }
+
+    @Test
     void cooldownRunsFromEndOfCast() {
         Cooldowns c = new Cooldowns();
         c.start(Skill.SILKSPEAR, 100);
