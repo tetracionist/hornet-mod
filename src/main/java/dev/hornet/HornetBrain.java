@@ -406,12 +406,16 @@ final class HornetBrain {
                 friend != null && friend.getLastHurtByMob() == e, mob.hasLineOfSight(e));
     }
 
-    /** Whether this enemy is attacking the friend she is with: it is after them and can see them, or has just hurt them. */
+    /**
+     * Whether this enemy is attacking the friend she is with: it is after them and close or in sight of
+     * them, or has just hurt them.
+     */
     private boolean menaces(LivingEntity e) {
         Player friend = e == null || bond.staying() ? null : friend();
         if (friend == null) return false;
         return friend.getLastHurtByMob() == e
-                || e instanceof Mob other && other.getTarget() == friend && other.hasLineOfSight(friend);
+                || e instanceof Mob other && other.getTarget() == friend
+                && (friend.distanceTo(other) < Focus.CLOSING_IN || other.hasLineOfSight(friend));
     }
 
     /** Whether the fight with her target has led her, or the target, too far from her friend. */
@@ -435,7 +439,8 @@ final class HornetBrain {
      */
     private void rescue() {
         Player friend = bond.staying() ? null : friend();
-        if (friend == null || now < nextRescue || !friend.onGround()) return;
+        // Not only while they stand on the ground: the very blows she is to save them from knock them off their feet.
+        if (friend == null || now < nextRescue || friend.fallDistance > 3 || friend.getAbilities().flying) return;
         if (mob.distanceTo(friend) <= Focus.AT_HAND && !cutOff(friend)) return;
         level().getEntitiesOfClass(LivingEntity.class, friend.getBoundingBox().inflate(Focus.REACH),
                         e -> e instanceof Enemy && isFoe(e) && menaces(e)).stream()

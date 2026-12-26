@@ -196,7 +196,7 @@ skill starts, and each skill also has its own cooldown, a few seconds for most. 
 | Drifter's Cloak | Movement | 0 | Glides instead of dropping. She does this by herself whenever she has fallen more than two blocks, except during her diving attacks. |
 | Faydown Cloak | Movement | 0 | Jumps, then jumps again in mid-air, towards an enemy a few blocks above her. |
 | Clawline | Movement | 1 | Throws a line to an enemy she can see, up to 16 blocks away, and reels herself in, striking as she arrives. The strike adds 1 silk when it lands. Used for enemies that are far off or high up. |
-| Silk Soar | Movement | 0 | Gathers herself for half a second, then shoots straight up. Used from the ground when the enemy is more than 8 blocks above her. |
+| Silk Soar | Movement | 0 | Gathers herself for half a second, then shoots straight up. Used from the ground when the enemy is more than 6 blocks above her. |
 | Silkspear | Silk | 4 | Throws a spear of silk in a straight line about 9 blocks long. Every enemy on the line is damaged and knocked back. |
 | Thread Storm | Silk | 4 | Stays in place and hits every enemy within 4 blocks five times in just over a second. Used when two or more enemies are close. |
 | Cross Stitch | Silk | 4 | Holds a guard stance for up to a second. An attack that lands on her during it does no damage, and she answers with a heavy cut to every enemy within 5 blocks. Used when a nearby enemy is about to strike. |
@@ -220,12 +220,12 @@ skill starts, and each skill also has its own cooldown, a few seconds for most. 
 - **Her friend comes first.** While she follows you, a monster that is attacking you comes before any other,
   even if she cannot see it herself: she leaves another fight for it, and breaks off her song. She fights
   only monsters within 20 blocks of you, and turns back from a chase that leads more than 24 blocks away.
-  If a monster gets within 5 blocks of you while she is more than 8 blocks off or cut off from you, she
+  If a monster gets within 5 blocks of you while she is more than 6 blocks off or cut off from you, she
   teleports to your side at once, at most once every three seconds.
 - **Otherwise she sticks to a target.** She stays on it until it is dead, more than 32 blocks from her or in
   another dimension, or until her friend calls her off with an empty-hand click. If she has neither hit it
   nor come closer to it for four seconds she gives up on it and leaves it alone for five, or for one if it is
-  attacking you; if the chase has taken her more than 8 blocks from you or cut her off, say on another
+  attacking you; if the chase has taken her more than 6 blocks from you or cut her off, say on another
   floor, she teleports back to you. She also does so if she finds no way back to you for three seconds. A player who hit her is let go
   after 30 seconds.
 - **Golems and wolves leave her alone.** They normally attack monsters on sight. With the mod they only go

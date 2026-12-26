@@ -14,7 +14,9 @@ public final class Focus {
     /** How close to her friend a monster is a danger to them right now. */
     public static final double REACH = 5;
     /** Within this of her friend she needs no teleport to help them. */
-    public static final double AT_HAND = 8;
+    public static final double AT_HAND = 6;
+    /** A monster after her friend and this close to them counts as attacking even before it has rounded the last corner. */
+    public static final double CLOSING_IN = 10;
     /** Ticks between two rescues, so that she fights instead of flickering about. */
     public static final int RESCUE_PAUSE = 60;
     /** Ticks without a hit or a step closer after which an enemy counts as out of her reach. */
