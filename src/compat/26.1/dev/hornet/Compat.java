@@ -1,6 +1,5 @@
 package dev.hornet;
 
-import java.util.UUID;
 import java.util.function.BiPredicate;
 import java.util.function.Predicate;
 import net.fabricmc.fabric.api.entity.event.v1.EntitySleepEvents;
@@ -12,12 +11,10 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
-import net.minecraft.server.level.ServerBossEvent;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.permissions.PermissionCheck;
 import net.minecraft.server.permissions.Permissions;
-import net.minecraft.world.BossEvent;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Display;
@@ -61,11 +58,6 @@ final class Compat {
     /** Shows text above the player's hotbar. */
     static void tell(ServerPlayer player, Component text) {
         player.sendOverlayMessage(text);
-    }
-
-    /** A red bar for the top of a player's screen, seen by nobody until players are added. */
-    static ServerBossEvent bossBar(Component name) {
-        return new ServerBossEvent(UUID.randomUUID(), name, BossEvent.BossBarColor.RED, BossEvent.BossBarOverlay.PROGRESS);
     }
 
     static boolean hurt(ServerLevel level, LivingEntity victim, DamageSource source, float amount) {

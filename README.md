@@ -105,10 +105,6 @@ above your hotbar:
 - **She joins your fights.** Besides the monsters she attacks anyway, she goes for whatever has just hurt
   you, and for any monster or player you have hit in the last 10 seconds, if it is within 20 blocks of her.
   Animals and villagers you hit are none of her business.
-- **A bar shows her health and silk.** While you are within 32 blocks of her, a red bar at the top of your
-  screen shows her health, and its title shows her silk, for example `Hornet   Silk 5/9`. While she waits
-  the title says `Hornet (waiting)`. Only you see it. It is the game's own boss bar, so it needs nothing
-  installed on your side; the server owner can turn it off with `statusBar`.
 - **An empty hand makes her wait, and calls her off.** Right-click her with an empty main hand to make her
   wait, and again to make her follow. Either click also makes her drop whatever she is fighting. While
   waiting she does not follow you, teleport or join your fights. She still attacks hostile monsters she
@@ -221,7 +217,6 @@ after editing it.
 | `resourcePackUrl` | empty | Where players' games download the resource pack. Empty means the address built into the jar. `none` means offer no pack. Anything else is an address of your own. |
 | `resourcePackSha1` | empty | The SHA-1 checksum of the pack at an address of your own; optional. It is not used with the built-in address, and a value that is not 40 hexadecimal digits is ignored with a warning. |
 | `resourcePackRequired` | `false` | `true` makes players who decline the pack leave the server. |
-| `statusBar` | `true` | Whether her friend sees her health and silk in a bar at the top of the screen while within 32 blocks of her. Any other value than `true` turns it off. |
 
 A jar from a release has the address of that release's `hornet-resources.zip` built in. With the defaults
 it therefore shows her own model and offers that pack to every player who joins. A jar you built yourself
@@ -389,10 +384,10 @@ There are three kinds, and CI runs all of them for every version.
   skill and judges each one at the moment its cast ends. It checks what her attacks spare, that golems and
   wolves leave her alone, both commands, the bed rule and Peaceful, including a reload from disk in
   Peaceful. It plays the whole friendship with her friend in the world: gifts, following, teleporting, kill
-  credit, the song, the bar with her health and silk, and staying put. And it follows her own model through
-  its life: parts created, made afresh and not doubled on loading, swapped for the costume when the look
-  changes, and gone when she dies. It prints one `SMOKE ok` or `SMOKE FAIL` line per check and fails unless
-  the run ends with `SMOKE RESULT PASSED`. The full log is `build/smoke/output.txt`.
+  credit, the song, and staying put. And it follows her own model through its life: parts created, made
+  afresh and not doubled on loading, swapped for the costume when the look changes, and gone when she dies. It
+  prints one `SMOKE ok` or `SMOKE FAIL` line per check and fails unless the run ends with
+  `SMOKE RESULT PASSED`. The full log is `build/smoke/output.txt`.
 - **Production check.** `scripts/prod-check.sh <version>` takes the jar from an earlier
   `./gradlew build -Pmc=<version>` and boots it the way a server owner would, on a real Fabric server with
   Fabric API. It then summons Hornet from the console and checks that she is still there, unhurt, after a

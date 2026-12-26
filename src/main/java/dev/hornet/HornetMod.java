@@ -123,7 +123,6 @@ public final class HornetMod implements ModInitializer {
             HornetBrain brain = BRAINS.get(entity.getUUID());
             if (brain == null || brain.mob != entity) return;
             BRAINS.remove(entity.getUUID());
-            brain.unloaded();
             Entity.RemovalReason reason = entity.getRemovalReason();
             if (reason != null && reason.shouldDestroy()) brain.removed();
         });
@@ -254,7 +253,6 @@ public final class HornetMod implements ModInitializer {
         for (HornetBrain brain : BRAINS.values()) {
             Mob mob = brain.mob;
             if (mob.isAlive() && ((ServerLevel) mob.level()).isPositionEntityTicking(mob.blockPosition())) brain.tick();
-            brain.showStatus();
         }
         if (config.naturalSpawns() && server.getTickCount() % 1200 == 0) wander(server.overworld());
     }
