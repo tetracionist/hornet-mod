@@ -56,9 +56,11 @@ def namespace(jar):
     return None
 
 
-# The classes of the self-test (src/smoke) and of the unit tests (src/test), as they would be named in a jar.
+# The classes of the self-test (src/smoke), the unit tests (src/test) and the client test
+# (client/src/clientTest), as they would be named in a jar.
 test_sources = [source.relative_to(root).with_suffix("").as_posix()
-                for root in (pathlib.Path("src/smoke/java"), pathlib.Path("src/test/java"))
+                for root in (pathlib.Path("src/smoke/java"), pathlib.Path("src/test/java"),
+                             pathlib.Path("client/src/clientTest/java"))
                 for source in root.rglob("*.java")]
 
 

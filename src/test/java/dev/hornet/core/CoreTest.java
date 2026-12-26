@@ -24,6 +24,60 @@ class CoreTest {
     }
 
     @Test
+    void statusIsSentOnChangeAndOtherwiseOnceASecond() {
+        StatusFeed feed = new StatusFeed();
+        Status whole = new Status(60, 60, 9, 9, false);
+        assertTrue(feed.due(whole, 100), "the first status always goes out");
+        assertFalse(feed.due(whole, 101));
+        assertFalse(feed.due(new Status(60, 60, 9, 9, false), 100 + StatusFeed.HEARTBEAT - 1), "equal is unchanged");
+        assertTrue(feed.due(whole, 100 + StatusFeed.HEARTBEAT), "the heartbeat");
+        assertTrue(feed.due(new Status(54, 60, 9, 9, false), 121), "a change goes out at once");
+        assertTrue(feed.due(new Status(54, 60, 8, 9, false), 122));
+        assertTrue(feed.due(new Status(54, 60, 8, 9, true), 123));
+        assertFalse(feed.due(new Status(54, 60, 8, 9, true), 124));
+        feed.reset();
+        assertTrue(feed.due(new Status(54, 60, 8, 9, true), 125), "after her friend was away");
+        assertTrue(StatusFeed.STALE_AFTER > 2 * StatusFeed.HEARTBEAT, "one lost heartbeat must not hide the display");
+        assertEquals(0.5f, new Status(30, 60, 0, 9, false).healthShare());
+        assertEquals(1f, new Status(70, 60, 0, 9, false).healthShare());
+        assertEquals(0f, new Status(5, 0, 0, 9, false).healthShare());
+    }
+
+    @Test
+    void statusShowsWhileLookedAtAndForgetsAStaleReport() {
+        StatusView view = new StatusView();
+        Status hurt = new Status(30, 60, 4, 9, false);
+        assertNull(view.shown(0, StatusView.Mode.ALWAYS), "nothing heard yet");
+        view.heard(7, hurt, 100);
+        assertEquals(7, view.entityId());
+        assertEquals(hurt, view.shown(100, StatusView.Mode.ALWAYS));
+        assertNull(view.shown(100, StatusView.Mode.NEVER));
+        assertNull(view.shown(100, StatusView.Mode.LOOKING), "not looked at yet");
+        view.lookedAtHer(101);
+        assertEquals(hurt, view.shown(101, StatusView.Mode.LOOKING));
+        view.heard(7, hurt, 150);
+        assertEquals(hurt, view.shown(101 + StatusView.LINGER, StatusView.Mode.LOOKING), "lingers");
+        view.heard(7, hurt, 170);
+        assertNull(view.shown(102 + StatusView.LINGER, StatusView.Mode.LOOKING), "looked away long enough");
+        assertEquals(hurt, view.shown(170 + StatusFeed.STALE_AFTER, StatusView.Mode.ALWAYS));
+        assertNull(view.shown(171 + StatusFeed.STALE_AFTER, StatusView.Mode.ALWAYS), "the server went quiet");
+        view.clear();
+        assertNull(view.shown(171, StatusView.Mode.ALWAYS));
+        assertEquals(-1, view.entityId());
+    }
+
+    @Test
+    void lookingAtHerMeansNearTheLineOfSightAndInFront() {
+        double[] eye = {0, 1.6, 0}, north = {0, 0, -1};
+        assertTrue(StatusView.aimsAt(eye, north, new double[] {0, 1.6, -10}, 48));
+        assertTrue(StatusView.aimsAt(eye, north, new double[] {1.2, 1.6, -10}, 48), "within the aim radius");
+        assertFalse(StatusView.aimsAt(eye, north, new double[] {1.3, 1.6, -10}, 48), "just outside it");
+        assertFalse(StatusView.aimsAt(eye, north, new double[] {0, 1.6, 10}, 48), "behind the player");
+        assertFalse(StatusView.aimsAt(eye, north, new double[] {0, 1.6, -49}, 48), "too far");
+        assertFalse(StatusView.aimsAt(eye, north, new double[] {0, 4, -10}, 48), "above the line of sight");
+    }
+
+    @Test
     void cooldownRunsFromEndOfCast() {
         Cooldowns c = new Cooldowns();
         c.start(Skill.SILKSPEAR, 100);

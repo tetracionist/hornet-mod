@@ -3,13 +3,17 @@ package dev.hornet;
 import java.util.function.BiPredicate;
 import java.util.function.Predicate;
 import net.fabricmc.fabric.api.entity.event.v1.EntitySleepEvents;
+import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.util.EventResult;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -58,6 +62,12 @@ final class Compat {
     /** Shows text above the player's hotbar. */
     static void tell(ServerPlayer player, Component text) {
         player.sendOverlayMessage(text);
+    }
+
+    /** Makes a message from server to client known to the game. Call once, on both sides, before use. */
+    static <T extends CustomPacketPayload> void registerClientbound(CustomPacketPayload.Type<T> type,
+                                                                    StreamCodec<RegistryFriendlyByteBuf, T> codec) {
+        PayloadTypeRegistry.clientboundPlay().register(type, codec);
     }
 
     static boolean hurt(ServerLevel level, LivingEntity victim, DamageSource source, float amount) {

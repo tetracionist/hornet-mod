@@ -7,7 +7,8 @@ Silksong skills.
 It comes as two jars. The server jar goes on a server, which then does everything, so players need no mod.
 Her own model comes in a resource pack that the server offers to players when they join; a server that
 would rather not use a pack can show her as a vanilla wither skeleton in costume. The client jar goes into
-your own game and brings the mod to your single-player worlds.
+your own game: it brings the mod to your single-player worlds and, on Minecraft 26.1 and later, shows your
+Hornet's health and silk on screen.
 
 Server owners and players need everything up to [Limits](#limits).
 [For developers](#for-developers) is only about building and changing the mod.
@@ -62,10 +63,31 @@ decline you see placeholder shapes instead of her, and `look=vanilla` in the con
 skeleton in costume instead. Players who join a world you opened to LAN are offered the pack in the same
 way.
 
-The client jar can stay in your `mods` folder while you play on servers. There it does nothing yet.
+The client jar can stay in your `mods` folder while you play on servers. On a server that runs the server
+jar it shows your Hornet's health and silk; on any other server it does nothing.
+
+#### Her health and silk on screen
+
+On Minecraft 26.1 and later the client jar shows a small panel in the top left corner of the screen for
+the Hornet who is your friend: her name, a red bar for her health with the numbers beside it, and nine
+squares for her silk. While she is waiting it says so next to her name. It works in your own worlds and on
+servers that run the server jar of the same release, and only you see it. Nobody without the client jar is
+shown anything, and nothing is shown for a Hornet who is not your friend.
+
+By default the panel appears while you look at her and stays for three seconds after you look away. The
+file `config/hornet-client.properties` in your game folder, created on first start and read when the game
+starts, changes that:
+
+| `status=` | When the panel is shown |
+| --- | --- |
+| `looking` | While you look at her, and for three seconds after. The default. |
+| `always` | Whenever she is within 48 blocks of you, in the same dimension. |
+| `never` | Never. |
+
+On Minecraft 1.21.x the client jar has no panel yet; there it only brings the mod to your own worlds.
 
 The server jar is tested on dedicated servers by the checks under [Tests](#tests). For the client jar, CI
-checks what is in the jar but does not start a game with it.
+checks what is in the jar; the client test, which starts a real game, is run by hand.
 
 ## Meeting and befriending her
 
@@ -135,6 +157,8 @@ above your hotbar:
 - **She joins your fights.** Besides the monsters she attacks anyway, she goes for whatever has just hurt
   you, and for any monster or player you have hit in the last 10 seconds, if it is within 20 blocks of her.
   Animals and villagers you hit are none of her business.
+- **Her health and silk are on screen if you have the client jar.** See
+  [Her health and silk on screen](#her-health-and-silk-on-screen). Without it nothing shows them.
 - **An empty hand makes her wait, and calls her off.** Right-click her with an empty main hand to make her
   wait, and again to make her follow. Either click also makes her drop whatever she is fighting. While
   waiting she does not follow you, teleport or join your fights. She still attacks hostile monsters she
@@ -361,7 +385,18 @@ Loader and Fabric API, the Java release and the version number. `client/build.gr
 makes the client mod different. The client mod's metadata says that it loads in game clients only and
 needs the server mod at exactly its own version.
 
-The server mod behaves the same whether or not the client mod is there, in a game as on a server.
+The two talk through one message, `hornet:status`, from server to client. The client mod registers for it
+when the game starts, which is how a server knows that a player's game has the client mod. The server mod
+sends it only to a Hornet's friend, while that friend is within 48 blocks of her and their game has
+registered: at once when her health, her silk or her waiting changes, and otherwise once a second, so that
+a game which hears nothing for three seconds stops showing her. A game without the client mod is never
+sent it. Apart from that message the server mod behaves the same with or without the client mod.
+
+Client code differs between Minecraft versions as the server mod's does, so the client project has its own
+`client/src/compat/`: `26` holds the panel, shared by every 26.x version; `26.1` and `26.4` hold the few
+lines that hand it to the game, which changed in 26.4; `none` is the empty stand-in for 1.21.x. The rules
+of the panel that do not touch Minecraft (when to send, when to show, what counts as looking at her) are in
+`core` with the other rules, under the unit tests.
 
 ### How the versions are organised
 
@@ -456,8 +491,17 @@ There are four kinds, and CI runs all of them for every version.
   `./gradlew build -Pmc=<version>`. It checks that the jar's metadata is valid and says `hornet-client`,
   for game clients only; that the one nested jar it names is in it and is, byte for byte, the server jar of
   the same build, which is the jar the production check boots; that it holds no model or texture files;
-  and that neither jar holds anything of the self-test or the unit tests. It starts no game, so it cannot
-  tell whether a game loads the jar. The script needs `python3`.
+  and that neither jar holds anything of the self-test, the unit tests or the client test. It starts no
+  game, so it cannot tell whether a game loads the jar. The script needs `python3`.
+- **Client test.** `scripts/client-test.sh <version>`, for Minecraft 26.1 and later, starts a real game
+  client with both mods and the test in `client/src/clientTest`. The test opens a single-player world,
+  makes the player a Hornet's friend with string, and checks that the server recognises the client mod,
+  that the panel has the server's numbers and follows a change at once, and that it is drawn or hidden as
+  each `status` setting says. It prints `CLIENT ok` or `CLIENT FAIL` lines and ends with
+  `CLIENT RESULT PASSED`. The camera points at the sky throughout, and the one picture it saves, in
+  `client/build/client-test/screenshots`, shows the panel alone. The game needs a screen and OpenGL; on a
+  machine without them the script starts its own invisible screen if `xvfb` and Mesa's software renderer
+  are installed (`apt-get install xvfb libgl1-mesa-dri libegl1 libglx-mesa0`). CI does not run it yet.
 
 Running the self-test or the production check accepts the [Minecraft EULA](https://aka.ms/MinecraftEULA)
 for its throwaway server.

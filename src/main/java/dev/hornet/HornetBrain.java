@@ -6,15 +6,18 @@ import dev.hornet.core.SilkSpool;
 import dev.hornet.core.Situation;
 import dev.hornet.core.Skill;
 import dev.hornet.core.SkillPlanner;
+import dev.hornet.core.Status;
+import dev.hornet.core.StatusFeed;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.particles.ParticleOptions;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -74,6 +77,7 @@ final class HornetBrain {
     private final List<Vec3> nails = new ArrayList<>();
     /** Her custom model, or null when she is shown as a skeleton in costume. */
     private final HornetModel model;
+    private final StatusFeed statusFeed = new StatusFeed();
 
     HornetBrain(Mob mob) {
         this.mob = mob;
@@ -674,6 +678,26 @@ final class HornetBrain {
     private void swing() {
         Compat.swing(mob);
         if (model != null) model.slash();
+    }
+
+    /** What her friend's display would show right now. */
+    Status status() {
+        return new Status(mob.getHealth(), mob.getMaxHealth(), spool.silk(), SilkSpool.MAX, bond.staying());
+    }
+
+    /**
+     * Every server tick, also while she stands in a chunk that is not being ticked: tells her friend's game
+     * how she is, if her friend is near and that game has the client mod.
+     */
+    void feedStatus(long tick) {
+        if (!mob.isAlive() || !(friend() instanceof ServerPlayer friend)
+                || mob.distanceToSqr(friend) > StatusFeed.RANGE * StatusFeed.RANGE
+                || !ServerPlayNetworking.canSend(friend, StatusPayload.TYPE)) {
+            statusFeed.reset();
+            return;
+        }
+        Status now = status();
+        if (statusFeed.due(now, tick)) ServerPlayNetworking.send(friend, new StatusPayload(mob.getId(), now));
     }
 
     /** She is gone for good, as opposed to unloaded with her chunk: her model must not stay behind. */

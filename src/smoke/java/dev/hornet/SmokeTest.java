@@ -345,6 +345,13 @@ public final class SmokeTest implements ModInitializer {
             place(kind, HOME.add(28, 0, 0));
             check(level.addFreshEntity(kind), "her friend could not join the world");
         }, () -> hornet.mob.distanceTo(kind) < 5.5);
+        // Her friend here has no client mod, so nothing is sent; this is what a game with it would be told.
+        after("her status for her friend's display is her health and silk", 2,
+                () -> check(Compat.hurt(level, hornet.mob, level.damageSources().magic(), 6), "magic can hurt her"),
+                () -> hornet.status().health() == hornet.mob.getHealth() && hornet.status().healthShare() < 0.95f
+                        && hornet.status().maxHealth() == hornet.mob.getMaxHealth()
+                        && hornet.status().silk() == hornet.silk() && hornet.status().maxSilk() == 9
+                        && !hornet.status().staying());
         step("her song mends her friend", 120, () -> hornet.force(Skill.NEEDOLIN),
                 () -> kind.hasEffect(MobEffects.REGENERATION));
         step("a kill with a single hit counts as her friend's", 60, () -> {
